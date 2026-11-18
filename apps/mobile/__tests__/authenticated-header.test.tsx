@@ -1,7 +1,17 @@
 import { fireEvent, render } from "@testing-library/react-native";
+import { useEffect } from "react";
 
 import { AuthenticatedHeader } from "../features/navigation/AuthenticatedHeader";
 import { addCartItem, resetCartForTests } from "../features/cart/cartStore";
+import { ThemeProvider, useTheme } from "../features/settings/ThemeProvider";
+
+function LightThemeHeader() {
+  const { setPreference } = useTheme();
+
+  useEffect(() => setPreference("light"), [setPreference]);
+
+  return <AuthenticatedHeader navigation={{ replace: jest.fn() }} />;
+}
 
 describe("AuthenticatedHeader", () => {
   afterEach(() => resetCartForTests());
@@ -19,9 +29,24 @@ describe("AuthenticatedHeader", () => {
     );
 
     expect(screen.getByLabelText("Shopping cart, 1 items")).toBeTruthy();
+    expect(screen.getByText("🛒︎").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#FFFFFF" })]),
+    );
     await fireEvent.press(screen.getByLabelText("Shopping cart, 1 items"));
 
     expect(push).toHaveBeenCalledWith("/cart");
+  });
+
+  it("uses the black cart icon in light mode", async () => {
+    const screen = await render(
+      <ThemeProvider>
+        <LightThemeHeader />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("🛒︎").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#000000" })]),
+    );
   });
 
   it("navigates to every existing menu route and disables unfinished routes", async () => {
@@ -43,6 +68,7 @@ describe("AuthenticatedHeader", () => {
       ["Popular", "/home/popular-products"],
       ["Notifications", "/notifications"],
       ["Quick Checkout", "/quick-checkout"],
+      ["Settings", "/settings"],
     ]) {
       await fireEvent.press(screen.getByRole("button", { name: route[0] }));
       expect(replace).toHaveBeenLastCalledWith(route[1]);
@@ -55,10 +81,6 @@ describe("AuthenticatedHeader", () => {
     ).toBe(true);
     expect(
       screen.getByRole("button", { name: "Stores, Coming Soon" }).props
-        .accessibilityState.disabled,
-    ).toBe(true);
-    expect(
-      screen.getByRole("button", { name: "Settings, Coming Soon" }).props
         .accessibilityState.disabled,
     ).toBe(true);
   });

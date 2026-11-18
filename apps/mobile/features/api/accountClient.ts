@@ -32,6 +32,15 @@ type ApiAccount = {
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+function isInvalidSessionError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error.status === 401 || error.status === 403)
+  );
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -61,14 +70,39 @@ async function request<T>(
     );
     if (res.ok) return { ok: true, data: (await res.json()) as T };
 
-    const kind: FailureKind =
+    let kind: FailureKind =
       res.status === 401
-        ? "unauthorized"
+        ? "unknown"
         : res.status === 409
           ? "conflict"
           : res.status === 400 || res.status === 422
             ? "validation"
             : "unknown";
+
+    // An API 401 does not prove that the Supabase session is invalid. It can
+    // also be caused by an API deployment/configuration problem. Confirm the
+    // session with Supabase before allowing the UI to sign the user out.
+    if (res.status === 401) {
+      try {
+        const { data, error } = await withTimeout(
+          supabase.auth.getUser(),
+          REQUEST_TIMEOUT_MS,
+          "Session validation timed out.",
+        );
+        kind =
+          !error && !data.user
+            ? "unauthorized"
+            : isInvalidSessionError(error)
+              ? "unauthorized"
+              : data.user
+                ? "unknown"
+                : "network";
+      } catch {
+        // Preserve the session when validation itself is unavailable.
+        kind = "network";
+      }
+    }
+
     return { ok: false, failure: { kind } };
   } catch {
     try {

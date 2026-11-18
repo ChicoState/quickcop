@@ -25,6 +25,7 @@ import {
   AuthenticatedHeader,
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
+import { useTheme } from "../settings/ThemeProvider";
 
 type AccountInfoScreenProps = {
   account: AccountInfo;
@@ -54,6 +55,7 @@ export function AccountInfoScreen({
   onLogout,
   onSave,
 }: AccountInfoScreenProps) {
+  const { theme } = useTheme();
   const [email, setEmail] = useState(account.email);
   const [phone, setPhone] = useState(account.phone ?? "");
   const [preferences, setPreferences] = useState<NotificationPreferences>(() =>
@@ -125,7 +127,9 @@ export function AccountInfoScreen({
   }
 
   return (
-    <SafeAreaView style={accountStyles.screen}>
+    <SafeAreaView
+      style={[accountStyles.screen, { backgroundColor: theme.background }]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={accountStyles.screen}
@@ -135,27 +139,39 @@ export function AccountInfoScreen({
           keyboardShouldPersistTaps="handled"
         >
           <AuthenticatedHeader navigation={navigation} onLogout={onLogout} />
-          <Text accessibilityRole="header" style={accountStyles.title}>
+          <Text
+            accessibilityRole="header"
+            style={[accountStyles.title, { color: theme.text }]}
+          >
             Account info
           </Text>
-          <Text style={accountStyles.subtitle}>
+          <Text style={[accountStyles.subtitle, { color: theme.mutedText }]}>
             Update your details and choose how you receive alerts.
           </Text>
 
-          <Text accessibilityRole="header" style={accountStyles.sectionTitle}>
+          <Text
+            accessibilityRole="header"
+            style={[accountStyles.sectionTitle, { color: theme.text }]}
+          >
             Profile
           </Text>
-          <Field label="Username" onChangeText={setUsername} value={username} />
+          <Field
+            label="Username"
+            onChangeText={setUsername}
+            value={username}
+            theme={theme}
+          />
           <Field
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
             label="Email"
             onChangeText={setEmail}
+            theme={theme}
             value={email}
           />
           {account.pendingEmail ? (
-            <Text style={accountStyles.helper}>
+            <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
               Confirm {account.pendingEmail} to use it for email alerts. Until
               then, alerts go to {account.verifiedEmail}.
             </Text>
@@ -165,35 +181,43 @@ export function AccountInfoScreen({
             keyboardType="phone-pad"
             label="Phone number (optional)"
             onChangeText={setPhone}
+            theme={theme}
             value={phone}
           />
 
-          <Text accessibilityRole="header" style={accountStyles.sectionTitle}>
+          <Text
+            accessibilityRole="header"
+            style={[accountStyles.sectionTitle, { color: theme.text }]}
+          >
             Alert preferences
           </Text>
-          <Text style={accountStyles.helper}>
+          <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
             Monitoring continues even when every alert is off.
           </Text>
           {alertRows.map(({ key, label }) => (
             <View key={key} style={accountStyles.alertRow}>
-              <Text style={accountStyles.alertLabel}>{label}</Text>
+              <Text style={[accountStyles.alertLabel, { color: theme.text }]}>
+                {label}
+              </Text>
               <Toggle
                 alertType={key}
                 channel="push"
                 onValueChange={updatePreference}
                 preferences={preferences}
+                theme={theme}
               />
               <Toggle
                 alertType={key}
                 channel="email"
                 onValueChange={updatePreference}
                 preferences={preferences}
+                theme={theme}
               />
             </View>
           ))}
           {account.pushAvailability === "unavailable" ? (
             <View style={accountStyles.availabilityNotice}>
-              <Text style={accountStyles.helper}>
+              <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
                 Push notifications are unavailable on this device.
               </Text>
               <Pressable
@@ -207,7 +231,7 @@ export function AccountInfoScreen({
                 }
                 style={accountStyles.settingsLink}
               >
-                <Text style={accountStyles.linkText}>
+                <Text style={[accountStyles.linkText, { color: theme.text }]}>
                   Open notification settings
                 </Text>
               </Pressable>
@@ -218,13 +242,16 @@ export function AccountInfoScreen({
             <Text
               accessibilityLiveRegion="polite"
               key={error}
-              style={accountStyles.validation}
+              style={[accountStyles.validation, { color: theme.text }]}
             >
               {error}
             </Text>
           ))}
           {saveMessage ? (
-            <Text accessibilityLiveRegion="polite" style={accountStyles.helper}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[accountStyles.helper, { color: theme.mutedText }]}
+            >
               {saveMessage}
             </Text>
           ) : null}
@@ -234,10 +261,13 @@ export function AccountInfoScreen({
             onPress={() => void handleSave()}
             style={[
               accountStyles.button,
+              { backgroundColor: theme.text },
               isSaving ? accountStyles.buttonDisabled : undefined,
             ]}
           >
-            <Text style={accountStyles.buttonText}>
+            <Text
+              style={[accountStyles.buttonText, { color: theme.background }]}
+            >
               {isSaving ? "Saving changes…" : "Save changes"}
             </Text>
           </Pressable>
@@ -253,18 +283,28 @@ type FieldProps = Pick<
 > & {
   label: string;
   onChangeText: (value: string) => void;
+  theme: { text: string; border: string };
   value: string;
 };
 
-function Field({ label, onChangeText, value, ...inputProps }: FieldProps) {
+function Field({
+  label,
+  onChangeText,
+  theme,
+  value,
+  ...inputProps
+}: FieldProps) {
   return (
     <View style={accountStyles.inputGroup}>
-      <Text style={accountStyles.label}>{label}</Text>
+      <Text style={[accountStyles.label, { color: theme.text }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         onChangeText={onChangeText}
         placeholderTextColor="#7A7A7A"
-        style={accountStyles.input}
+        style={[
+          accountStyles.input,
+          { borderBottomColor: theme.border, color: theme.text },
+        ]}
         value={value}
         {...inputProps}
       />
@@ -281,6 +321,7 @@ type ToggleProps = {
     value: boolean,
   ) => void;
   preferences: NotificationPreferences;
+  theme: { mutedText: string };
 };
 
 function Toggle({
@@ -288,12 +329,13 @@ function Toggle({
   channel,
   onValueChange,
   preferences,
+  theme,
 }: ToggleProps) {
   const label = preferenceLabel(alertType, channel);
 
   return (
     <View style={accountStyles.toggleGroup}>
-      <Text style={accountStyles.toggleLabel}>
+      <Text style={[accountStyles.toggleLabel, { color: theme.mutedText }]}>
         {channel === "push" ? "Push" : "Email"}
       </Text>
       <Switch

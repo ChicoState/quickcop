@@ -7,6 +7,12 @@ describe("readApiUrl", () => {
     expect(() => readApiUrl({})).toThrow("Missing EXPO_PUBLIC_API_URL.");
   });
 
+  it("still requires the API URL in development", () => {
+    expect(() => readApiUrl({ NODE_ENV: "development" })).toThrow(
+      "Missing EXPO_PUBLIC_API_URL.",
+    );
+  });
+
   it("allows HTTPS API URLs and removes trailing slashes", () => {
     expect(
       readApiUrl({ EXPO_PUBLIC_API_URL: "https://api.quickcop.example///" }),

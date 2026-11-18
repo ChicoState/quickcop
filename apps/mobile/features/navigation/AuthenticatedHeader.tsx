@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { getCartItemCount, subscribeToCart } from "../cart/cartStore";
+import { useTheme } from "../settings/ThemeProvider";
 
 export type AuthenticatedNavigation = {
   replace: (route: string) => void;
@@ -26,7 +27,7 @@ const menuItems = [
   { label: "Account", route: "/account" },
 ];
 
-const comingSoonItems = ["Categories", "Stores", "Settings"];
+const comingSoonItems = ["Categories", "Stores"];
 
 export function AuthenticatedHeader({
   navigation,
@@ -35,6 +36,7 @@ export function AuthenticatedHeader({
 }: AuthenticatedHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartCount, setCartCount] = useState(getCartItemCount());
+  const { theme } = useTheme();
 
   useEffect(() => subscribeToCart(() => setCartCount(getCartItemCount())), []);
 
@@ -67,7 +69,7 @@ export function AuthenticatedHeader({
           >
             <Text style={styles.iconText}>☰</Text>
           </Pressable>
-          <Text style={styles.logo}>QuickCop</Text>
+          <Text style={[styles.logo, { color: theme.text }]}>QuickCop</Text>
         </View>
         <Pressable
           accessibilityLabel={`Shopping cart${cartCount ? `, ${cartCount} items` : ""}`}
@@ -77,7 +79,7 @@ export function AuthenticatedHeader({
           }
           style={styles.cartButton}
         >
-          <Text style={styles.cartIcon}>🛒</Text>
+          <Text style={[styles.cartIcon, { color: theme.icon }]}>🛒︎</Text>
           {cartCount > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{cartCount}</Text>
@@ -87,7 +89,13 @@ export function AuthenticatedHeader({
       </View>
 
       {menuOpen && (
-        <View accessibilityViewIsModal style={styles.menu}>
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.menu,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
           {menuItems.map((item) => (
             <Pressable
               key={item.label}
@@ -96,7 +104,9 @@ export function AuthenticatedHeader({
               onPress={() => navigate(item.route)}
               style={styles.menuButton}
             >
-              <Text style={styles.menuItem}>{item.label}</Text>
+              <Text style={[styles.menuItem, { color: theme.text }]}>
+                {item.label}
+              </Text>
             </Pressable>
           ))}
 
@@ -114,6 +124,17 @@ export function AuthenticatedHeader({
               </Text>
             </Pressable>
           ))}
+
+          <Pressable
+            accessibilityLabel="Settings"
+            accessibilityRole="button"
+            onPress={() => navigate("/settings")}
+            style={styles.menuButton}
+          >
+            <Text style={[styles.menuItem, { color: theme.text }]}>
+              Settings
+            </Text>
+          </Pressable>
 
           <Pressable
             accessibilityLabel="Log out"

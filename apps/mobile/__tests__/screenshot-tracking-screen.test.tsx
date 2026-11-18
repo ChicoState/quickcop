@@ -3,9 +3,16 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(),
   requestMediaLibraryPermissionsAsync: jest.fn(),
 }));
+jest.mock("../features/api/screenshotRecognitionClient", () => ({
+  recognizeScreenshot: jest.fn().mockResolvedValue({
+    ok: false,
+    failure: "network",
+  }),
+}));
 
 import * as ImagePicker from "expo-image-picker";
 import { fireEvent, render } from "@testing-library/react-native";
+import { recognizeScreenshot } from "../features/api/screenshotRecognitionClient";
 
 import {
   ScreenshotTrackingScreen,
@@ -19,6 +26,7 @@ import {
 const requestPermission =
   ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock;
 const launchPicker = ImagePicker.launchImageLibraryAsync as jest.Mock;
+const recognizeScreenshotMock = recognizeScreenshot as jest.Mock;
 
 describe("ScreenshotTrackingScreen", () => {
   beforeEach(() => {
@@ -27,6 +35,10 @@ describe("ScreenshotTrackingScreen", () => {
     launchPicker.mockResolvedValue({
       canceled: false,
       assets: [{ uri: "file:///product.png" }],
+    });
+    recognizeScreenshotMock.mockResolvedValue({
+      ok: false,
+      failure: "network",
     });
   });
 
@@ -48,6 +60,8 @@ describe("ScreenshotTrackingScreen", () => {
         productName: "Product",
         store: "Store",
         productUrl: "",
+        displayedPrice: "",
+        availability: "unknown",
         targetPrice: "20",
       }),
     ).toBe("Select a product screenshot first.");
@@ -56,6 +70,8 @@ describe("ScreenshotTrackingScreen", () => {
         productName: "Product",
         store: "Store",
         productUrl: "",
+        displayedPrice: "",
+        availability: "unknown",
         targetPrice: "not-a-price",
       }),
     ).toBe("Enter a valid target price greater than zero.");
@@ -64,13 +80,15 @@ describe("ScreenshotTrackingScreen", () => {
         productName: "",
         store: "Store",
         productUrl: "",
+        displayedPrice: "",
+        availability: "unknown",
         targetPrice: "20",
       }),
     ).toBe("Enter a product name.");
 
     const screen = await render(<ScreenshotTrackingScreen />);
     await fireEvent.press(
-      screen.getByRole("button", { name: "Add to Watched Items" }),
+      screen.getByRole("button", { name: "Review and add to Watched Items" }),
     );
     expect(screen.getByRole("alert")).toBeTruthy();
   });
@@ -90,8 +108,17 @@ describe("ScreenshotTrackingScreen", () => {
     await fireEvent.press(
       screen.getByRole("button", { name: "Choose product screenshot" }),
     );
+    await fireEvent.changeText(
+      screen.getByLabelText("Product name"),
+      "Example running shoes",
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Store or website"),
+      "Example Store",
+    );
+    await fireEvent.changeText(screen.getByLabelText("Target price"), "89.99");
     await fireEvent.press(
-      screen.getByRole("button", { name: "Add to Watched Items" }),
+      screen.getByRole("button", { name: "Review and add to Watched Items" }),
     );
 
     expect(getWatchedItems()).toEqual(
@@ -104,5 +131,33 @@ describe("ScreenshotTrackingScreen", () => {
       ]),
     );
     expect(screen.getByText(/Added locally/)).toBeTruthy();
+  });
+
+  it("prefills editable fields from successful recognition", async () => {
+    recognizeScreenshotMock.mockResolvedValue({
+      ok: true,
+      data: {
+        productName: "Recognized headphones",
+        retailer: "Example Retailer",
+        displayedPrice: "$129.99",
+        availability: "in_stock",
+      },
+    });
+    const screen = await render(<ScreenshotTrackingScreen />);
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Choose product screenshot" }),
+    );
+
+    expect(screen.getByLabelText("Product name").props.value).toBe(
+      "Recognized headphones",
+    );
+    expect(screen.getByLabelText("Store or website").props.value).toBe(
+      "Example Retailer",
+    );
+    expect(
+      screen.getByLabelText("Displayed screenshot price").props.value,
+    ).toBe("$129.99");
+    expect(screen.getByLabelText("Availability").props.value).toBe("in_stock");
   });
 });

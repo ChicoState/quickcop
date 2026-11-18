@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { ConfigurationErrorScreen } from "../features/auth/ConfigurationErrorScreen";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
 import { supabaseConfigError } from "../lib/supabase";
+import { ThemeProvider } from "../features/settings/ThemeProvider";
 
 function RootNavigator() {
   const { authState, retrySessionRestore } = useAuth();
@@ -45,8 +46,10 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <StatusBar style="light" />
-      <RootNavigator />
+      <ThemeProvider>
+        <StatusBar style="light" />
+        <RootNavigator />
+      </ThemeProvider>
     </AuthProvider>
   );
 }

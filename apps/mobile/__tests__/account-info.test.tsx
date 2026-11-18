@@ -1,8 +1,10 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { useEffect } from "react";
 
 import { AccountSaveError } from "../features/api/accountClient";
 import { AccountInfoScreen } from "../features/account/AccountInfoScreen";
 import type { AccountInfo } from "../features/account/types";
+import { ThemeProvider, useTheme } from "../features/settings/ThemeProvider";
 
 jest.mock("../features/api/accountClient", () => {
   class AccountSaveError extends Error {}
@@ -27,6 +29,27 @@ const account: AccountInfo = {
 };
 
 describe("AccountInfoScreen", () => {
+  it("uses the selected light theme for the account surface and fields", async () => {
+    function LightAccount() {
+      const { setPreference } = useTheme();
+      useEffect(() => setPreference("light"), [setPreference]);
+      return <AccountInfoScreen account={account} onSave={jest.fn()} />;
+    }
+
+    const screen = await render(
+      <ThemeProvider>
+        <LightAccount />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("Account info").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#142018" })]),
+    );
+    expect(screen.getByLabelText("Username").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#142018" })]),
+    );
+  });
+
   it("saves editable account details and independent alert preferences", async () => {
     const onSave = jest.fn<Promise<void>, [AccountInfo]>().mockResolvedValue();
     const screen = await render(

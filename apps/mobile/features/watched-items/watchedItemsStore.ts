@@ -8,6 +8,7 @@ export type WatchedItem = {
   currentPrice: string;
   targetPrice: string;
   alertEnabled: boolean;
+  availability?: "in_stock" | "out_of_stock" | "limited" | "unknown";
   productUrl?: string;
   screenshotUri?: string;
 };

@@ -31,6 +31,11 @@ import {
   setCheckoutPreference,
   type CheckoutPreference,
 } from "./checkoutPreferences";
+import {
+  getSettingsPreferences,
+  loadSettingsPreferences,
+  setSettingsPreferences,
+} from "../settings/settingsPreferences";
 
 const product = {
   name: "QuickCop Sample Headphones",
@@ -60,8 +65,12 @@ export function QuickCheckoutScreen({
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [zip, setZip] = useState("");
-  const [maximumPrice, setMaximumPrice] = useState("");
-  const [autoFill, setAutoFill] = useState(false);
+  const [maximumPrice, setMaximumPrice] = useState(
+    getSettingsPreferences().maximumPurchasePrice,
+  );
+  const [autoFill, setAutoFill] = useState(
+    getSettingsPreferences().autoFillCheckout,
+  );
   const [autoBuy, setAutoBuy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [preference, setPreference] = useState<CheckoutPreference>(
@@ -72,6 +81,17 @@ export function QuickCheckoutScreen({
   useEffect(() => {
     void loadCheckoutPreference().then(setPreference);
     void loadCart().then(setCartItems);
+    void loadSettingsPreferences().then((settings) => {
+      setMaximumPrice(settings.maximumPurchasePrice);
+      setAutoFill(settings.autoFillCheckout);
+      if (settings.autoFillCheckout) {
+        setName(savedInformation.name);
+        setAddress(savedInformation.address);
+        setCity(savedInformation.city);
+        setState(savedInformation.state);
+        setZip(savedInformation.zip);
+      }
+    });
   }, []);
 
   const checkoutItems = cartItems.length
@@ -89,6 +109,10 @@ export function QuickCheckoutScreen({
 
   function toggleAutoFill(enabled: boolean) {
     setAutoFill(enabled);
+    setSettingsPreferences({
+      ...getSettingsPreferences(),
+      autoFillCheckout: enabled,
+    });
     if (enabled) {
       setName(savedInformation.name);
       setAddress(savedInformation.address);
@@ -308,6 +332,12 @@ export function QuickCheckoutScreen({
               placeholderTextColor="#888"
               style={styles.input}
               value={maximumPrice}
+              onBlur={() =>
+                setSettingsPreferences({
+                  ...getSettingsPreferences(),
+                  maximumPurchasePrice: maximumPrice.trim(),
+                })
+              }
             />
             <Pressable
               accessibilityRole="button"

@@ -1,5 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+type AppDatabase = {
+  public: {
+    Tables: Record<
+      string,
+      {
+        Row: Record<string, unknown>;
+        Insert: Record<string, unknown>;
+        Update: Record<string, unknown>;
+        Relationships: [];
+      }
+    >;
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -10,9 +28,24 @@ function requireEnv(name: string): string {
 @Injectable()
 export class SupabaseService {
   // Service-role client: bypasses RLS. Server-side only.
-  readonly admin: SupabaseClient = createClient(
-    requireEnv('SUPABASE_URL'),
-    requireEnv('SUPABASE_SERVICE_ROLE_KEY'),
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  readonly admin: SupabaseClient<AppDatabase, 'public'>;
+
+  private readonly logger = new Logger(SupabaseService.name);
+
+  constructor() {
+    const url = requireEnv('SUPABASE_URL');
+    const serviceKey = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const hasExpectedKeyFormat =
+      (serviceKey.startsWith('sb_secret_') ||
+        serviceKey.split('.').length === 3) &&
+      !/\s/.test(serviceKey);
+
+    this.logger.log(
+      `supabase_config code=${hasExpectedKeyFormat ? 'loaded' : 'invalid_service_key_format'}`,
+    );
+
+    this.admin = createClient<AppDatabase>(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
 }

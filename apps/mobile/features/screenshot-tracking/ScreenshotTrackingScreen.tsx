@@ -15,12 +15,18 @@ import {
   AuthenticatedHeader,
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
+import {
+  recognizeScreenshot,
+  type ScreenshotAvailability,
+} from "../api/screenshotRecognitionClient";
 import { addWatchedItem } from "../watched-items/watchedItemsStore";
 
 export type ScreenshotProductForm = {
   productName: string;
   store: string;
   productUrl: string;
+  displayedPrice: string;
+  availability: ScreenshotAvailability;
   targetPrice: string;
 };
 
@@ -57,10 +63,12 @@ type ScreenshotTrackingScreenProps = {
   onLogout?: () => void | Promise<void>;
 };
 
-const demoProduct = {
-  productName: "Example running shoes",
-  store: "Example Store",
-  productUrl: "https://example.com/product",
+const demoProduct: ScreenshotProductForm = {
+  productName: "",
+  store: "",
+  productUrl: "",
+  displayedPrice: "",
+  availability: "unknown",
   targetPrice: "89.99",
 };
 
@@ -72,6 +80,7 @@ export function ScreenshotTrackingScreen({
   const [form, setForm] = useState<ScreenshotProductForm>(demoProduct);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   function updateForm(field: keyof ScreenshotProductForm, value: string) {
     setSaved(false);
@@ -93,8 +102,29 @@ export function ScreenshotTrackingScreen({
     });
 
     if (!result.canceled && result.assets[0]?.uri) {
-      setScreenshotUri(result.assets[0].uri);
+      const uri = result.assets[0].uri;
+      setScreenshotUri(uri);
       setSaved(false);
+      setIsAnalyzing(true);
+      const recognition = await recognizeScreenshot(uri);
+      setIsAnalyzing(false);
+      if (recognition.ok) {
+        setForm((current) => ({
+          ...current,
+          productName: recognition.data.productName ?? current.productName,
+          store: recognition.data.retailer ?? current.store,
+          displayedPrice:
+            recognition.data.displayedPrice ?? current.displayedPrice,
+          availability: recognition.data.availability,
+        }));
+        setError(null);
+      } else {
+        setError(
+          recognition.failure === "rate_limited"
+            ? "AI recognition is temporarily rate limited. You can enter the details manually."
+            : "AI recognition was unavailable. You can enter the details manually.",
+        );
+      }
     }
   }
 
@@ -109,9 +139,10 @@ export function ScreenshotTrackingScreen({
       id: `screenshot-${Date.now()}`,
       name: form.productName.trim(),
       store: form.store.trim(),
-      currentPrice: "See screenshot",
+      currentPrice: form.displayedPrice.trim() || "See screenshot",
       targetPrice: `$${Number(form.targetPrice).toFixed(2)}`,
       alertEnabled: true,
+      availability: form.availability,
       productUrl: form.productUrl.trim() || undefined,
       screenshotUri: screenshotUri ?? undefined,
     });
@@ -127,8 +158,8 @@ export function ScreenshotTrackingScreen({
           Track from Screenshot
         </Text>
         <Text style={styles.subtitle}>
-          Choose a product screenshot, then tell QuickCop what to watch. Product
-          details below are examples and can be edited.
+          Choose a product screenshot and QuickCop will suggest visible details.
+          Review and edit them before saving.
         </Text>
 
         <Pressable
@@ -147,7 +178,7 @@ export function ScreenshotTrackingScreen({
             <>
               <Text style={styles.uploadTitle}>Choose product screenshot</Text>
               <Text style={styles.uploadText}>
-                Nothing is uploaded or recognized automatically.
+                The screenshot is analyzed securely by the QuickCop backend.
               </Text>
             </>
           )}
@@ -160,6 +191,10 @@ export function ScreenshotTrackingScreen({
 
         <View style={styles.formCard}>
           <Text style={styles.formTitle}>Product details</Text>
+          <Text style={styles.reviewText}>
+            Review the suggestions below. Every value is editable before you add
+            this item.
+          </Text>
           <TextInput
             accessibilityLabel="Product name"
             onChangeText={(value) => updateForm("productName", value)}
@@ -188,6 +223,24 @@ export function ScreenshotTrackingScreen({
             value={form.productUrl}
           />
           <TextInput
+            accessibilityLabel="Displayed screenshot price"
+            onChangeText={(value) => updateForm("displayedPrice", value)}
+            placeholder="Displayed price (optional)"
+            placeholderTextColor="#777"
+            style={styles.input}
+            value={form.displayedPrice}
+          />
+          <TextInput
+            accessibilityLabel="Availability"
+            onChangeText={(value) =>
+              updateForm("availability", normalizeAvailability(value))
+            }
+            placeholder="Availability (optional)"
+            placeholderTextColor="#777"
+            style={styles.input}
+            value={form.availability === "unknown" ? "" : form.availability}
+          />
+          <TextInput
             accessibilityLabel="Target price"
             inputMode="decimal"
             keyboardType="decimal-pad"
@@ -212,10 +265,15 @@ export function ScreenshotTrackingScreen({
 
         <Pressable
           accessibilityRole="button"
+          disabled={isAnalyzing}
           onPress={addToWatchedItems}
           style={styles.primaryButton}
         >
-          <Text style={styles.primaryButtonText}>Add to Watched Items</Text>
+          <Text style={styles.primaryButtonText}>
+            {isAnalyzing
+              ? "Analyzing screenshot…"
+              : "Review and add to Watched Items"}
+          </Text>
         </Pressable>
         <Text style={styles.note}>
           This prototype keeps the item and screenshot reference on this device
@@ -270,6 +328,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginBottom: 14,
   },
+  reviewText: { color: "#aaa", fontSize: 14, lineHeight: 20, marginBottom: 14 },
   input: {
     borderColor: "#444",
     borderRadius: 8,
@@ -298,3 +357,19 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
+
+function normalizeAvailability(value: string): ScreenshotAvailability {
+  const normalized = value
+    .trim()
+    .toLowerCase()
+    .replaceAll(" ", "_")
+    .replaceAll("-", "_");
+  if (
+    normalized === "in_stock" ||
+    normalized === "out_of_stock" ||
+    normalized === "limited"
+  ) {
+    return normalized;
+  }
+  return "unknown";
+}

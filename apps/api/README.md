@@ -57,6 +57,17 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Screenshot recognition
+
+The authenticated `POST /screenshot-recognition` endpoint accepts a multipart
+field named `screenshot`. It sends the image to Gemini in memory and returns
+nullable product name, retailer, displayed price, and screenshot-visible
+availability fields. Uploaded images are not persisted by the API.
+
+Configure the backend-only `GEMINI_API_KEY` and optional `GEMINI_MODEL`
+environment variables. The default model is `gemini-2.5-flash-lite`. Never put
+the key in an `EXPO_PUBLIC_*` variable, mobile code, logs, or client responses.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
   loadAccount,
@@ -10,6 +11,7 @@ import { AccountInfoScreen } from "./AccountInfoScreen";
 import { getPushAvailability } from "./pushAvailability";
 import type { AccountInfo } from "./types";
 import type { AuthenticatedNavigation } from "../navigation/AuthenticatedHeader";
+import { useTheme } from "../settings/ThemeProvider";
 
 type State =
   | { status: "loading" }
@@ -27,6 +29,7 @@ export function AccountInfoContainer({
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
 }) {
+  const { theme } = useTheme();
   const [state, setState] = useState<State>({ status: "loading" });
   const unauthorizedRef = useRef(onUnauthorized);
   unauthorizedRef.current = onUnauthorized;
@@ -87,16 +90,37 @@ export function AccountInfoContainer({
 
   if (state.status === "error") {
     return (
-      <View>
-        <Text>
-          {state.kind === "network"
-            ? "Unable to connect. Try again."
-            : "We couldn't load your account. Try again."}
+      <SafeAreaView
+        style={{ backgroundColor: theme.background, flex: 1, padding: 28 }}
+      >
+        <Text style={{ color: theme.text, fontSize: 22, fontWeight: "700" }}>
+          We couldn't load your account
         </Text>
-        <Pressable accessibilityRole="button" onPress={() => void load()}>
-          <Text>Retry</Text>
+        <Text style={{ color: theme.mutedText, marginTop: 12 }}>
+          {state.kind === "configuration"
+            ? "The account service is not configured. Set EXPO_PUBLIC_API_URL and restart Expo."
+            : state.kind === "network"
+              ? "Unable to connect to the account service. Make sure the NestJS backend is running, then try again."
+              : "The account service returned an error. Try again."}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry"
+          onPress={() => void load()}
+          style={{
+            alignItems: "center",
+            backgroundColor: theme.text,
+            borderRadius: 4,
+            justifyContent: "center",
+            marginTop: 24,
+            minHeight: 48,
+          }}
+        >
+          <Text style={{ color: theme.background, fontWeight: "700" }}>
+            Retry
+          </Text>
         </Pressable>
-      </View>
+      </SafeAreaView>
     );
   }
 
