@@ -10,17 +10,8 @@ export default function QuickCheckoutRoute() {
   return (
     <QuickCheckoutScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
-      onLogout={async () => {
-        let result = { ok: false };
-        try {
-          result = await logout();
-        } catch {
-          // Keep the local route transition recoverable if logout unexpectedly throws.
-        }
-        router.replace({
-          pathname: "/(public)",
-          params: result.ok ? undefined : { logout: "failed" },
-        });
+      onLogout={() => {
+        void logout();
       }}
     />
   );

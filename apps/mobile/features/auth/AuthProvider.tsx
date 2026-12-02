@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -16,33 +17,53 @@ export type AuthState =
   | { status: "unauthenticated" }
   | { status: "error"; message: string };
 
+export type LogoutState = "idle" | "pending" | "succeeded" | "failed";
+
 type AuthContextType = {
   authState: AuthState;
   logout: () => Promise<{ ok: boolean }>;
+  logoutState: LogoutState;
   retrySessionRestore: () => void;
 };
 
 const AuthContext = createContext<AuthContextType>({
   authState: { status: "loading" },
   logout: async () => ({ ok: false }),
+  logoutState: "idle",
   retrySessionRestore: () => undefined,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authState, setAuthState] = useState<AuthState>({ status: "loading" });
+  const [logoutState, setLogoutState] = useState<LogoutState>("idle");
   const [retryCount, setRetryCount] = useState(0);
+  const logoutPromise = useRef<Promise<{ ok: boolean }> | null>(null);
 
   const retrySessionRestore = useCallback(() => {
     setRetryCount((current) => current + 1);
   }, []);
 
   const logout = useCallback(async () => {
+    if (logoutPromise.current) return logoutPromise.current;
+
     setAuthState({ status: "unauthenticated" });
-    try {
-      return await signOut();
-    } catch {
-      return { ok: false };
-    }
+    setLogoutState("pending");
+
+    const operation = (async () => {
+      try {
+        const result = await signOut();
+        setLogoutState(result.ok ? "succeeded" : "failed");
+        return result;
+      } catch {
+        setLogoutState("failed");
+        return { ok: false };
+      } finally {
+        logoutPromise.current = null;
+      }
+    })();
+
+    logoutPromise.current = operation;
+    return operation;
   }, []);
 
   useEffect(() => {
@@ -66,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (_event, newSession) => {
         if (!mounted) return;
         authEventReceived = true;
+        if (newSession) setLogoutState("idle");
         setAuthState(
           newSession
             ? { status: "authenticated", session: newSession }
@@ -89,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
+        if (data.session) setLogoutState("idle");
         setAuthState(
           data.session
             ? { status: "authenticated", session: data.session }
@@ -111,7 +134,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [retryCount]);
 
   return (
-    <AuthContext.Provider value={{ authState, logout, retrySessionRestore }}>
+    <AuthContext.Provider
+      value={{ authState, logout, logoutState, retrySessionRestore }}
+    >
       {children}
     </AuthContext.Provider>
   );

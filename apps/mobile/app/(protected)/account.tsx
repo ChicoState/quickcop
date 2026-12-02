@@ -10,19 +10,7 @@ export default function AccountRoute() {
   return (
     <AccountInfoContainer
       onUnauthorized={() => {
-        void logout()
-          .then((result) => {
-            router.replace({
-              pathname: "/(public)",
-              params: result.ok ? undefined : { logout: "failed" },
-            });
-          })
-          .catch(() => {
-            router.replace({
-              pathname: "/(public)",
-              params: { logout: "failed" },
-            });
-          });
+        void logout();
       }}
     />
   );

@@ -1,0 +1,20 @@
+import { useRouter } from "expo-router";
+
+import { useAuth } from "../../features/auth/AuthProvider";
+import { SettingsScreen } from "../../features/settings/SettingsScreen";
+
+export default function SettingsRoute() {
+  const router = useRouter();
+  const { logout, logoutState } = useAuth();
+
+  return (
+    <SettingsScreen
+      logoutPending={logoutState === "pending"}
+      navigation={{ replace: (route) => router.replace(route as never) }}
+      onAccountInfo={() => router.push("/(protected)/account")}
+      onLogout={() => {
+        void logout();
+      }}
+    />
+  );
+}

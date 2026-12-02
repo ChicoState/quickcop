@@ -3,7 +3,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { AuthenticatedHeader } from "../features/navigation/AuthenticatedHeader";
 
 describe("AuthenticatedHeader", () => {
-  it("navigates to every existing menu route and disables unfinished routes", async () => {
+  it("navigates to every enabled menu route and disables unfinished routes", async () => {
     const replace = jest.fn();
     const screen = await render(
       <AuthenticatedHeader
@@ -21,6 +21,7 @@ describe("AuthenticatedHeader", () => {
       ["Popular", "/home/popular-products"],
       ["Notifications", "/notifications"],
       ["Quick Checkout", "/quick-checkout"],
+      ["Settings", "/settings"],
     ]) {
       await fireEvent.press(screen.getByRole("button", { name: route[0] }));
       expect(replace).toHaveBeenLastCalledWith(route[1]);
@@ -33,10 +34,6 @@ describe("AuthenticatedHeader", () => {
     ).toBe(true);
     expect(
       screen.getByRole("button", { name: "Stores, Coming Soon" }).props
-        .accessibilityState.disabled,
-    ).toBe(true);
-    expect(
-      screen.getByRole("button", { name: "Settings, Coming Soon" }).props
         .accessibilityState.disabled,
     ).toBe(true);
   });

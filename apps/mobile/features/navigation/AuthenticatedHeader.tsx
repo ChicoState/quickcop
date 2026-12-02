@@ -20,9 +20,10 @@ const menuItems = [
   { label: "Notifications", route: "/notifications" },
   { label: "Quick Checkout", route: "/quick-checkout" },
   { label: "Account", route: "/account" },
+  { label: "Settings", route: "/settings" },
 ];
 
-const comingSoonItems = ["Categories", "Stores", "Settings"];
+const comingSoonItems = ["Categories", "Stores"];
 
 export function AuthenticatedHeader({
   navigation,
