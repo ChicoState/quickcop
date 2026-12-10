@@ -3,9 +3,11 @@ import {
   IsBoolean,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateProfileDto {
@@ -40,6 +42,10 @@ class ChannelDto {
 }
 
 export class UpdatePreferencesDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsUUID('4')
+  expectedRevision?: string;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => ChannelDto)

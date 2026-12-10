@@ -10,8 +10,8 @@ export default function QuickCheckoutRoute() {
   return (
     <QuickCheckoutScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
-      onLogout={() => {
-        void logout();
+      onLogout={async () => {
+        await logout();
       }}
     />
   );

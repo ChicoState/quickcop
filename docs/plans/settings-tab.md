@@ -281,12 +281,12 @@ Before Task 0A, verify the implementation branch has a known baseline:
 
 ## Risks and mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Settings duplicates existing Account Info behavior | Medium | Keep Settings as a two-action hub and preserve Account Info as the single editor. |
-| Logout behavior diverges between menu and Settings | High | Centralize the operation in `AuthProvider`, the redirect in `RootNavigator`, and test both entry points. |
-| Expo Router wiring is difficult to test in isolation | Medium | Keep route files thin and test the screen callback contract separately from route behavior. |
-| Future settings are added without a clear information architecture | Low | Treat this document as the narrow first slice; add future capabilities through a new reviewed plan update. |
+| Risk                                                               | Impact | Mitigation                                                                                                 |
+| ------------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------- |
+| Settings duplicates existing Account Info behavior                 | Medium | Keep Settings as a two-action hub and preserve Account Info as the single editor.                          |
+| Logout behavior diverges between menu and Settings                 | High   | Centralize the operation in `AuthProvider`, the redirect in `RootNavigator`, and test both entry points.   |
+| Expo Router wiring is difficult to test in isolation               | Medium | Keep route files thin and test the screen callback contract separately from route behavior.                |
+| Future settings are added without a clear information architecture | Low    | Treat this document as the narrow first slice; add future capabilities through a new reviewed plan update. |
 
 ## Commands
 
@@ -297,3 +297,32 @@ npm run typecheck
 ```
 
 Before implementation is merged, also run the repository checks required by `AGENTS.md`, including root verification, audit, smoke tests, and `git diff --check`.
+
+## Follow-up plan for sign-out confirmation and notifications
+
+Base the follow-up PR on `foundation`. Add a **Notifications** shortcut in Settings, save alert preferences when users toggle them, and require sign-out confirmation from both the Settings **Log out** row and the shared hamburger menu. Use the standard confirmation dialog on each platform.
+
+### 1. Add the confirmation and connect both entry points
+
+- Add a small shared confirmation helper in the mobile UI. Use React Native `Alert.alert` on Android and iOS with the title **Log out?**, the message **You’ll need to sign in again to use QuickCop.**, and the actions **Cancel** and **Log out**. Enable dismissal on Android with `cancelable: true`. On Expo web, use the browser’s confirmation dialog with its standard **Cancel** and **OK** actions. [React Native Alert](https://reactnative.dev/docs/0.86/alert) · [MDN Window.confirm](https://developer.mozilla.org/en-US/docs/Web/API/Window/confirm)
+- Call the helper from the session row in `SettingsScreen.tsx` and the menu item in `AuthenticatedHeader.tsx`. Keep the Settings row disabled while logout is pending. Close the hamburger menu as it does today and open the prompt when a logout callback is available.
+- Invoke the existing logout callback only on confirmation. Treat Cancel, Android Back, and a browser-suppressed prompt as cancellation. Keep the user on the same screen and return focus to the Settings row or the menu trigger as appropriate. Keep one prompt open at a time and block new prompts while sign-out is pending. `AuthProvider` continues to handle the sign-out operation and `RootNavigator` continues to handle the public-route redirect and failure message.
+
+### 2. Verify both sign-out paths
+
+- Update the Settings, authenticated header, and home logout tests to cover both entry points. Verify that opening or canceling the prompt makes zero logout calls, confirmation makes one call, and a second prompt cannot open while one is visible or logout is pending. Cover acceptance and cancellation in the web fallback and verify that a failed logout still shows the existing sign-in notice.
+- Run `npm test -- --runInBand` and `npm run typecheck` from `apps/mobile` on Node 22.14.0, then run `git diff --check`.
+- On Android, try both entry points, cancel or press Back, then reopen and confirm. Check that cancellation preserves the session and confirmation returns to the sign-in screen. Repeat cancellation and confirmation in Expo web.
+
+### 3. Add the Notifications shortcut
+
+- Add a **Notifications** row in Settings with the description **Choose how you receive restock and price-change alerts.** Wire it through the Settings route to open Account Info at **Alert preferences**. Give the route an optional destination so the existing **Account info** row still opens at **Profile**.
+- Reuse the existing push and email controls with the automatic save behavior below. The **Open notification settings** action is already available in Account Info when push is unavailable.
+- Cover the distinct Settings row callbacks and verify that the Notifications shortcut brings **Alert preferences** into view once Account Info loads. On Android and Expo web, check that users can reach and save the existing preferences and return to Settings with Back.
+
+### 4. Save alert preferences on toggle
+
+- Save each push or email toggle through the existing `PATCH /account/notification-preferences` endpoint as soon as it changes. Send only the changed channel for the relevant alert type. Apply the behavior in the existing Account Info controls so it works from both Settings shortcuts and the notification inbox.
+- Save username, email, and phone individually when the edited field loses focus. Profile saves update only the edited field and leave alert preferences intact. Email changes still require confirmation.
+- Show the new toggle value immediately while it saves. Serialize overlapping changes to the same toggle so an older response cannot undo the latest choice, and keep changes to different toggles independent. If a save fails, restore the last confirmed value or refresh from the server if the result is uncertain, and show an accessible error near **Alert preferences** so the user can try again.
+- Test that a toggle sends the correct partial update without a profile request, a profile save sends no preference request, failed toggles recover without losing unrelated changes, rapid toggles settle on the latest choice, and saved preferences are still selected after reopening Account Info.
