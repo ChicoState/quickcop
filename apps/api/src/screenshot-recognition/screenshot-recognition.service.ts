@@ -1,4 +1,3 @@
-
 import {
   BadGatewayException,
   BadRequestException,
@@ -10,6 +9,9 @@ import {
 } from '@nestjs/common';
 
 export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
+export const MAX_SCREENSHOTS = 5;
+export const MAX_TOTAL_SCREENSHOT_BYTES = 45 * 1024 * 1024;
+export const SCREENSHOT_RECOGNITION_TIMEOUT_MS = 30_000;
 
 export const SUPPORTED_SCREENSHOT_TYPES = new Set([
   'image/png',
@@ -24,6 +26,12 @@ export type ScreenshotRecognition = {
   retailer: string | null;
   displayedPrice: string | null;
   availability: 'in_stock' | 'out_of_stock' | 'limited' | 'unknown';
+  missingFields: Array<
+    'productName' | 'retailer' | 'displayedPrice' | 'availability'
+  >;
+  conflicts: string[];
+  differentProducts: boolean;
+  needsConfirmation: boolean;
 };
 
 type GeminiResponse = {
@@ -53,23 +61,32 @@ const RESPONSE_SCHEMA = {
     },
     availability: {
       type: 'STRING',
-      enum: [
-        'in_stock',
-        'out_of_stock',
-        'limited',
-        'unknown',
-      ],
+      enum: ['in_stock', 'out_of_stock', 'limited', 'unknown'],
     },
+    missingFields: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+    conflicts: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+    },
+    differentProducts: { type: 'BOOLEAN' },
+    needsConfirmation: { type: 'BOOLEAN' },
   },
   required: [
     'productName',
     'retailer',
     'displayedPrice',
     'availability',
+    'missingFields',
+    'conflicts',
+    'differentProducts',
+    'needsConfirmation',
   ],
 };
 
-const EXTRACTION_PROMPT = `Analyze this product screenshot and extract only information that is clearly visible in the image.
+const EXTRACTION_PROMPT = `Analyze these one to five screenshots as views of one product and combine only information that is clearly visible across them.
 
 Rules:
 - Return null for productName, retailer, or displayedPrice when it is missing, unreadable, or ambiguous.
@@ -77,6 +94,9 @@ Rules:
 - Do not infer a retailer from an unclear logo or website styling.
 - Preserve displayedPrice exactly as shown, including currency symbols and sale-price qualifiers.
 - Never invent a product URL, live price, stock status, or any other information.
+- Compare screenshots for conflicting names, retailers, prices, or availability. Put each clear conflict in conflicts.
+- Set differentProducts and needsConfirmation to true when screenshots appear to show different products or when conflicts mean the result must be reviewed before it is used.
+- Set needsConfirmation to false only when the screenshots can be safely combined as one product.
 - This is a screenshot observation, not a live product lookup.`;
 
 @Injectable()
@@ -84,8 +104,18 @@ export class ScreenshotRecognitionService {
   async analyze(
     image: Buffer,
     mimeType: string,
+  ): Promise<ScreenshotRecognition>;
+  async analyze(
+    images: Array<{ buffer: Buffer; mimeType: string }>,
+  ): Promise<ScreenshotRecognition>;
+  async analyze(
+    input: Buffer | Array<{ buffer: Buffer; mimeType: string }>,
+    mimeType?: string,
   ): Promise<ScreenshotRecognition> {
-    this.validateImage(image, mimeType);
+    const images = Buffer.isBuffer(input)
+      ? [{ buffer: input, mimeType: mimeType ?? '' }]
+      : input;
+    this.validateImages(images);
 
     // Load the Gemini API key from the backend environment.
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -97,9 +127,7 @@ export class ScreenshotRecognitionService {
     }
 
     // Use the configured model or the default model.
-    const model =
-      process.env.GEMINI_MODEL?.trim() ||
-      'gemini-2.5-flash-lite';
+    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.1-flash-lite';
 
     const endpoint =
       `https://generativelanguage.googleapis.com/v1beta/models/` +
@@ -121,22 +149,23 @@ export class ScreenshotRecognitionService {
                 {
                   text: EXTRACTION_PROMPT,
                 },
-                {
+                ...images.map(({ buffer, mimeType }) => ({
                   inline_data: {
                     mime_type: mimeType,
-                    data: image.toString('base64'),
+                    data: buffer.toString('base64'),
                   },
-                },
+                })),
               ],
             },
           ],
           generationConfig: {
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
+            maxOutputTokens: 512,
             temperature: 0,
           },
         }),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(SCREENSHOT_RECOGNITION_TIMEOUT_MS),
       });
     } catch {
       throw new GatewayTimeoutException(
@@ -155,18 +184,18 @@ export class ScreenshotRecognitionService {
     // Log the provider's HTTP status without exposing
     // credentials, screenshots, or response contents.
     if (!response.ok) {
-  const errorBody = await response.json().catch(() => null);
+      const errorBody = await response.json().catch(() => null);
 
-  console.error('[Gemini] HTTP status:', response.status);
-  console.error(
-    '[Gemini] Error category:',
-    errorBody?.error?.status ?? 'unknown',
-  );
+      console.error('[Gemini] HTTP status:', response.status);
+      console.error(
+        '[Gemini] Error category:',
+        errorBody?.error?.status ?? 'unknown',
+      );
 
-  throw new BadGatewayException(
-    'Screenshot recognition is temporarily unavailable.',
-  );
-}
+      throw new BadGatewayException(
+        'Screenshot recognition is temporarily unavailable.',
+      );
+    }
 
     // Parse Gemini's response.
     let payload: GeminiResponse;
@@ -180,8 +209,7 @@ export class ScreenshotRecognitionService {
     }
 
     // Extract the generated JSON text.
-    const text =
-      payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!text) {
       throw new BadGatewayException(
@@ -191,9 +219,7 @@ export class ScreenshotRecognitionService {
 
     // Validate and normalize extracted product information.
     try {
-      return normalizeRecognition(
-        JSON.parse(text) as unknown,
-      );
+      return normalizeRecognition(JSON.parse(text) as unknown);
     } catch {
       throw new BadGatewayException(
         'Screenshot recognition returned an invalid result.',
@@ -201,33 +227,73 @@ export class ScreenshotRecognitionService {
     }
   }
 
-  private validateImage(
-    image: Buffer,
-    mimeType: string,
-  ) {
-    if (!image?.length) {
+  private validateImages(images: Array<{ buffer: Buffer; mimeType: string }>) {
+    if (!images.length) {
+      throw new BadRequestException('Choose a screenshot to analyze.');
+    }
+    if (images.length > MAX_SCREENSHOTS) {
+      throw new BadRequestException('Choose no more than 5 screenshots.');
+    }
+
+    const totalBytes = images.reduce(
+      (total, image) => total + (image.buffer?.length ?? 0),
+      0,
+    );
+    if (totalBytes > MAX_TOTAL_SCREENSHOT_BYTES) {
       throw new BadRequestException(
-        'Choose a screenshot to analyze.',
+        'The screenshots must total 45 MB or less.',
       );
     }
 
-    if (image.length > MAX_SCREENSHOT_BYTES) {
-      throw new BadRequestException(
-        'Screenshot must be 10 MB or smaller.',
-      );
-    }
-
-    if (!SUPPORTED_SCREENSHOT_TYPES.has(mimeType)) {
-      throw new BadRequestException(
-        'Screenshot must be PNG, JPEG, WEBP, HEIC, or HEIF.',
-      );
-    }
+    images.forEach(({ buffer, mimeType }) => {
+      if (!buffer?.length) {
+        throw new BadRequestException('Each screenshot must contain an image.');
+      }
+      if (buffer.length > MAX_SCREENSHOT_BYTES) {
+        throw new BadRequestException(
+          'Each screenshot must be 10 MB or smaller.',
+        );
+      }
+      if (!SUPPORTED_SCREENSHOT_TYPES.has(mimeType)) {
+        throw new BadRequestException(
+          'Screenshots must be PNG, JPEG, WEBP, HEIC, or HEIF.',
+        );
+      }
+    });
   }
 }
 
-function normalizeRecognition(
-  value: unknown,
-): ScreenshotRecognition {
+function getMissingFields(
+  value: Pick<
+    ScreenshotRecognition,
+    'productName' | 'retailer' | 'displayedPrice' | 'availability'
+  >,
+): ScreenshotRecognition['missingFields'] {
+  const missing: ScreenshotRecognition['missingFields'] = [];
+  if (!value.productName) missing.push('productName');
+  if (!value.retailer) missing.push('retailer');
+  if (!value.displayedPrice) missing.push('displayedPrice');
+  if (value.availability === 'unknown') missing.push('availability');
+  return missing;
+}
+
+function normalizeConflictList(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('invalid conflicts');
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+}
+
+function booleanValue(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new Error('invalid boolean');
+  return value;
+}
+
+function normalizeRecognition(value: unknown): ScreenshotRecognition {
   if (!isRecord(value)) {
     throw new Error('invalid result');
   }
@@ -243,17 +309,21 @@ function normalizeRecognition(
     throw new Error('invalid availability');
   }
 
-  return {
+  const normalized: ScreenshotRecognition = {
     productName: nullableString(value.productName),
     retailer: nullableString(value.retailer),
     displayedPrice: nullableString(value.displayedPrice),
     availability,
+    missingFields: [] as ScreenshotRecognition['missingFields'],
+    conflicts: normalizeConflictList(value.conflicts),
+    differentProducts: booleanValue(value.differentProducts),
+    needsConfirmation: booleanValue(value.needsConfirmation),
   };
+  normalized.missingFields = getMissingFields(normalized);
+  return normalized;
 }
 
-function nullableString(
-  value: unknown,
-): string | null {
+function nullableString(value: unknown): string | null {
   if (value === null) {
     return null;
   }
@@ -267,12 +337,6 @@ function nullableString(
   return trimmed ? trimmed : null;
 }
 
-function isRecord(
-  value: unknown,
-): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value)
-  );
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

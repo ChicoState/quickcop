@@ -1,14 +1,15 @@
 import {
   Controller,
   Post,
-  UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { SupabaseAuthGuard as SupabaseAuthGuardClass } from '../auth/supabase-auth.guard';
 import {
   MAX_SCREENSHOT_BYTES,
+  MAX_SCREENSHOTS,
   ScreenshotRecognitionService,
 } from './screenshot-recognition.service';
 
@@ -25,14 +26,22 @@ export class ScreenshotRecognitionController {
 
   @Post()
   @UseInterceptors(
-    FileInterceptor('screenshot', {
-      limits: { fileSize: MAX_SCREENSHOT_BYTES },
-    }),
+    FileFieldsInterceptor(
+      [
+        { name: 'screenshots', maxCount: MAX_SCREENSHOTS },
+        { name: 'screenshot', maxCount: 1 },
+      ],
+      {
+        limits: { fileSize: MAX_SCREENSHOT_BYTES },
+      },
+    ),
   )
-  analyze(@UploadedFile() file?: UploadedScreenshot) {
+  analyze(@UploadedFiles() fields?: Record<string, UploadedScreenshot[]>) {
+    const files = fields?.screenshots?.length
+      ? fields.screenshots
+      : (fields?.screenshot ?? []);
     return this.recognition.analyze(
-      file?.buffer ?? Buffer.alloc(0),
-      file?.mimetype ?? '',
+      files.map((file) => ({ buffer: file.buffer, mimeType: file.mimetype })),
     );
   }
 }

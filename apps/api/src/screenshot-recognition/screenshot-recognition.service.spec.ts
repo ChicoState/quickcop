@@ -53,6 +53,94 @@ describe('ScreenshotRecognitionService', () => {
       retailer: null,
       displayedPrice: '$89.99',
       availability: 'unknown',
+      missingFields: ['retailer', 'availability'],
+      conflicts: [],
+      differentProducts: false,
+      needsConfirmation: false,
+    });
+  });
+
+  it('sends multiple screenshots together and reports partial extraction', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      productName: 'Camera',
+                      retailer: 'Example Store',
+                      displayedPrice: null,
+                      availability: 'unknown',
+                      conflicts: [],
+                      differentProducts: false,
+                      needsConfirmation: false,
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const result = await new ScreenshotRecognitionService().analyze([
+      { buffer: Buffer.from('first'), mimeType: 'image/png' },
+      { buffer: Buffer.from('second'), mimeType: 'image/png' },
+    ]);
+    expect(result.missingFields).toEqual(['displayedPrice', 'availability']);
+    const request = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[0][1].body,
+    );
+    expect(request.contents[0].parts).toHaveLength(3);
+    expect(request.generationConfig).toMatchObject({
+      maxOutputTokens: 512,
+    });
+    expect(request.generationConfig.mediaResolution).toBeUndefined();
+    expect(request.generationConfig.thinkingConfig).toBeUndefined();
+  });
+
+  it('returns conflicts and requires confirmation for different products', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    global.fetch = jest.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      productName: null,
+                      retailer: null,
+                      displayedPrice: null,
+                      availability: 'unknown',
+                      conflicts: ['Screenshots show different product names'],
+                      differentProducts: true,
+                      needsConfirmation: true,
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    await expect(
+      new ScreenshotRecognitionService().analyze([
+        { buffer: Buffer.from('first'), mimeType: 'image/png' },
+        { buffer: Buffer.from('second'), mimeType: 'image/png' },
+      ]),
+    ).resolves.toMatchObject({
+      conflicts: ['Screenshots show different product names'],
+      differentProducts: true,
+      needsConfirmation: true,
     });
   });
 
@@ -68,6 +156,18 @@ describe('ScreenshotRecognitionService', () => {
       'PNG, JPEG, WEBP, HEIC, or HEIF',
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects more than five screenshots', async () => {
+    const service = new ScreenshotRecognitionService();
+    await expect(
+      service.analyze(
+        Array.from({ length: 6 }, () => ({
+          buffer: Buffer.from('image'),
+          mimeType: 'image/png',
+        })),
+      ),
+    ).rejects.toThrow('5 screenshots');
   });
 
   it('fails closed when the backend key is not configured', async () => {
@@ -89,7 +189,7 @@ describe('ScreenshotRecognitionService', () => {
 
     await expect(service.analyze(image, 'image/png')).rejects.toMatchObject({
       status: HttpStatus.TOO_MANY_REQUESTS,
-    } satisfies Partial<HttpException>);
+    });
     await expect(service.analyze(image, 'image/png')).rejects.toBeInstanceOf(
       BadGatewayException,
     );

@@ -59,13 +59,16 @@ $ npm run test:cov
 
 ## Screenshot recognition
 
-The authenticated `POST /screenshot-recognition` endpoint accepts a multipart
-field named `screenshot`. It sends the image to Gemini in memory and returns
-nullable product name, retailer, displayed price, and screenshot-visible
-availability fields. Uploaded images are not persisted by the API.
+The authenticated `POST /screenshot-recognition` endpoint accepts one to five
+multipart fields named `screenshots` (and retains the singular `screenshot`
+field for compatibility). It sends the images to Gemini in memory, combines
+visible information, and returns nullable product name, retailer, displayed
+price, availability, missing fields, and conflict/confirmation metadata.
+Uploaded images are not persisted by the API. Each image is limited to 10 MB;
+the request is limited to 45 MB total.
 
 Configure the backend-only `GEMINI_API_KEY` and optional `GEMINI_MODEL`
-environment variables. The default model is `gemini-2.5-flash-lite`. Never put
+environment variables. The default model is `gemini-3.1-flash-lite`. Never put
 the key in an `EXPO_PUBLIC_*` variable, mobile code, logs, or client responses.
 
 ## Deployment

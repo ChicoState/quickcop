@@ -3,7 +3,10 @@ jest.mock("../lib/supabase", () => ({
 }));
 
 import { supabase } from "../lib/supabase";
-import { recognizeScreenshot } from "../features/api/screenshotRecognitionClient";
+import {
+  recognizeScreenshot,
+  recognizeScreenshots,
+} from "../features/api/screenshotRecognitionClient";
 
 describe("recognizeScreenshot", () => {
   const getSession = supabase!.auth.getSession as jest.Mock;
@@ -36,6 +39,10 @@ describe("recognizeScreenshot", () => {
             retailer: null,
             displayedPrice: "$99.99",
             availability: "unknown",
+            missingFields: [],
+            conflicts: [],
+            differentProducts: false,
+            needsConfirmation: false,
           }),
           { status: 200 },
         ),
@@ -48,6 +55,10 @@ describe("recognizeScreenshot", () => {
         retailer: null,
         displayedPrice: "$99.99",
         availability: "unknown",
+        missingFields: [],
+        conflicts: [],
+        differentProducts: false,
+        needsConfirmation: false,
       },
     });
     expect(global.fetch).toHaveBeenCalledTimes(2);
@@ -76,6 +87,18 @@ describe("recognizeScreenshot", () => {
     });
   });
 
+  it("maps the aligned backend timeout to a recoverable timeout", async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(new Response("image", { status: 200 }))
+      .mockResolvedValueOnce(new Response("slow", { status: 504 }));
+
+    await expect(recognizeScreenshot("file:///product.png")).resolves.toEqual({
+      ok: false,
+      failure: "timeout",
+    });
+  });
+
   it("refreshes the session token after an API 401 before reporting unauthorized", async () => {
     getUser.mockResolvedValue({
       data: { user: { id: "user-123" } },
@@ -99,6 +122,10 @@ describe("recognizeScreenshot", () => {
             retailer: "Example Store",
             displayedPrice: "$99.99",
             availability: "in_stock",
+            missingFields: [],
+            conflicts: [],
+            differentProducts: false,
+            needsConfirmation: false,
           }),
           { status: 200 },
         ),
@@ -111,11 +138,44 @@ describe("recognizeScreenshot", () => {
         retailer: "Example Store",
         displayedPrice: "$99.99",
         availability: "in_stock",
+        missingFields: [],
+        conflicts: [],
+        differentProducts: false,
+        needsConfirmation: false,
       },
     });
     expect(getUser).toHaveBeenCalledTimes(1);
     expect((global.fetch as jest.Mock).mock.calls[2][1].headers).toEqual({
       Authorization: "Bearer fresh-token",
     });
+  });
+
+  it("uploads multiple images as one authenticated request", async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(new Response("one", { status: 200 }))
+      .mockResolvedValueOnce(new Response("two", { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            productName: "Camera",
+            retailer: "Store",
+            displayedPrice: "$20",
+            availability: "in_stock",
+            missingFields: [],
+            conflicts: [],
+            differentProducts: false,
+            needsConfirmation: false,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await expect(
+      recognizeScreenshots(["file:///one.png", "file:///two.png"]),
+    ).resolves.toMatchObject({ ok: true });
+    const request = (global.fetch as jest.Mock).mock.calls[2][1];
+    expect(request.body).toBeInstanceOf(FormData);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 });

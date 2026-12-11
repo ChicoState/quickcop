@@ -1,5 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Image,
   Pressable,
@@ -16,7 +16,8 @@ import {
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
 import {
-  recognizeScreenshot,
+  recognizeScreenshots,
+  type ScreenshotRecognition,
   type ScreenshotAvailability,
 } from "../api/screenshotRecognitionClient";
 import { addWatchedItem } from "../watched-items/watchedItemsStore";
@@ -31,10 +32,15 @@ export type ScreenshotProductForm = {
 };
 
 export function validateScreenshotProduct(
-  screenshotUri: string | null,
+  screenshotUri: string | string[] | null,
   form: ScreenshotProductForm,
 ) {
-  if (!screenshotUri) return "Select a product screenshot first.";
+  if (
+    !screenshotUri ||
+    (Array.isArray(screenshotUri) && screenshotUri.length === 0)
+  ) {
+    return "Select a product screenshot first.";
+  }
   if (!form.productName.trim()) return "Enter a product name.";
   if (!form.store.trim()) return "Enter a store or website.";
 
@@ -76,18 +82,40 @@ export function ScreenshotTrackingScreen({
   navigation,
   onLogout,
 }: ScreenshotTrackingScreenProps) {
-  const [screenshotUri, setScreenshotUri] = useState<string | null>(null);
+  const [screenshotUris, setScreenshotUris] = useState<string[]>([]);
   const [form, setForm] = useState<ScreenshotProductForm>(demoProduct);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisElapsedSeconds, setAnalysisElapsedSeconds] = useState(0);
+  const [pendingRecognition, setPendingRecognition] =
+    useState<ScreenshotRecognition | null>(null);
+  const editedFields = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!isAnalyzing) {
+      setAnalysisElapsedSeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = setInterval(
+      () =>
+        setAnalysisElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [isAnalyzing]);
 
   function updateForm(field: keyof ScreenshotProductForm, value: string) {
     setSaved(false);
+    editedFields.current.add(field);
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  async function selectScreenshot() {
+  async function selectScreenshots(
+    mode: "add" | "replace",
+    replaceIndex?: number,
+  ) {
     setError(null);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -98,38 +126,86 @@ export function ScreenshotTrackingScreen({
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
-      quality: 1,
+      // Preserve readable text while avoiding unnecessarily large JPEG uploads.
+      quality: 0.9,
+      allowsMultipleSelection: mode === "add",
+      selectionLimit: mode === "add" ? 5 - screenshotUris.length : 1,
     });
 
-    if (!result.canceled && result.assets[0]?.uri) {
-      const uri = result.assets[0].uri;
-      setScreenshotUri(uri);
+    if (!result.canceled && result.assets.length) {
+      const selectedUris = result.assets
+        .map((asset) => asset.uri)
+        .filter(Boolean);
+      const nextUris =
+        mode === "replace" && replaceIndex !== undefined
+          ? screenshotUris.map((uri, index) =>
+              index === replaceIndex ? selectedUris[0] : uri,
+            )
+          : [...screenshotUris, ...selectedUris].slice(0, 5);
+      setScreenshotUris(nextUris);
       setSaved(false);
       setIsAnalyzing(true);
-      const recognition = await recognizeScreenshot(uri);
+      const recognition = await recognizeScreenshots(nextUris);
       setIsAnalyzing(false);
       if (recognition.ok) {
-        setForm((current) => ({
-          ...current,
-          productName: recognition.data.productName ?? current.productName,
-          store: recognition.data.retailer ?? current.store,
-          displayedPrice:
-            recognition.data.displayedPrice ?? current.displayedPrice,
-          availability: recognition.data.availability,
-        }));
-        setError(null);
+        if (
+          recognition.data.needsConfirmation ||
+          recognition.data.differentProducts ||
+          recognition.data.conflicts.length
+        ) {
+          setPendingRecognition(recognition.data);
+          setError(
+            `Some screenshots conflict${recognition.data.conflicts.length ? `: ${recognition.data.conflicts.join("; ")}` : ". Please confirm before using the combined result."}`,
+          );
+        } else {
+          applyRecognition(recognition.data);
+        }
+        if (recognition.data.missingFields.length) {
+          setError(
+            (current) =>
+              `${current ? `${current} ` : ""}Missing: ${formatMissingFields(recognition.data.missingFields)}. Upload another screenshot if it shows those fields.`,
+          );
+        }
       } else {
         setError(
-          recognition.failure === "rate_limited"
-            ? "AI recognition is temporarily rate limited. You can enter the details manually."
-            : "AI recognition was unavailable. You can enter the details manually.",
+          recognition.failure === "validation"
+            ? "One or more screenshots is too large or unsupported. Choose images totaling no more than 45 MB."
+            : recognition.failure === "rate_limited"
+              ? "AI recognition is temporarily rate limited. You can enter the details manually."
+              : recognition.failure === "timeout"
+                ? "AI recognition took too long. Your screenshots are still selected, and you can enter the details manually."
+                : "AI recognition was unavailable. You can enter the details manually.",
         );
       }
     }
   }
 
+  function applyRecognition(recognition: ScreenshotRecognition) {
+    setForm((current) => ({
+      ...current,
+      productName: editedFields.current.has("productName")
+        ? current.productName
+        : (recognition.productName ?? current.productName),
+      store: editedFields.current.has("store")
+        ? current.store
+        : (recognition.retailer ?? current.store),
+      displayedPrice: editedFields.current.has("displayedPrice")
+        ? current.displayedPrice
+        : (recognition.displayedPrice ?? current.displayedPrice),
+      availability: editedFields.current.has("availability")
+        ? current.availability
+        : recognition.availability,
+    }));
+    setPendingRecognition(null);
+    setError(
+      recognition.missingFields.length
+        ? `Missing: ${formatMissingFields(recognition.missingFields)}. Upload another screenshot if it shows those fields.`
+        : null,
+    );
+  }
+
   function addToWatchedItems() {
-    const validationError = validateScreenshotProduct(screenshotUri, form);
+    const validationError = validateScreenshotProduct(screenshotUris, form);
     if (validationError) {
       setError(validationError);
       return;
@@ -144,7 +220,8 @@ export function ScreenshotTrackingScreen({
       alertEnabled: true,
       availability: form.availability,
       productUrl: form.productUrl.trim() || undefined,
-      screenshotUri: screenshotUri ?? undefined,
+      screenshotUri: screenshotUris[0],
+      screenshotUris,
     });
     setSaved(true);
     setError(null);
@@ -162,18 +239,43 @@ export function ScreenshotTrackingScreen({
           Review and edit them before saving.
         </Text>
 
-        <Pressable
-          accessibilityLabel="Choose product screenshot"
-          accessibilityRole="button"
-          onPress={selectScreenshot}
-          style={styles.uploadCard}
-        >
-          {screenshotUri ? (
-            <Image
-              accessibilityLabel="Selected product screenshot"
-              source={{ uri: screenshotUri }}
-              style={styles.preview}
-            />
+        <View style={styles.uploadCard}>
+          {screenshotUris.length ? (
+            <View style={styles.previewGrid}>
+              {screenshotUris.map((uri, index) => (
+                <View key={uri} style={styles.previewItem}>
+                  <Image
+                    accessibilityLabel={
+                      index === 0
+                        ? "Selected product screenshot"
+                        : `Selected product screenshot ${index + 1}`
+                    }
+                    source={{ uri }}
+                    style={styles.preview}
+                  />
+                  <View style={styles.previewActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Replace screenshot ${index + 1}`}
+                      onPress={() => selectScreenshots("replace", index)}
+                    >
+                      <Text style={styles.uploadAction}>Replace</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove screenshot ${index + 1}`}
+                      onPress={() =>
+                        setScreenshotUris((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index),
+                        )
+                      }
+                    >
+                      <Text style={styles.removeAction}>Remove</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
           ) : (
             <>
               <Text style={styles.uploadTitle}>Choose product screenshot</Text>
@@ -182,12 +284,31 @@ export function ScreenshotTrackingScreen({
               </Text>
             </>
           )}
-          <Text style={styles.uploadAction}>
-            {screenshotUri
-              ? "Choose a different screenshot"
-              : "Select from device"}
-          </Text>
-        </Pressable>
+          <Pressable
+            accessibilityLabel="Choose product screenshot"
+            accessibilityRole="button"
+            disabled={screenshotUris.length >= 5}
+            onPress={() => void selectScreenshots("add")}
+          >
+            <Text style={styles.uploadAction}>
+              {screenshotUris.length < 5
+                ? "Add screenshots"
+                : "Maximum 5 screenshots selected"}
+            </Text>
+          </Pressable>
+        </View>
+
+        {pendingRecognition && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => applyRecognition(pendingRecognition)}
+            style={styles.confirmButton}
+          >
+            <Text style={styles.confirmButtonText}>
+              Use combined result anyway
+            </Text>
+          </Pressable>
+        )}
 
         <View style={styles.formCard}>
           <Text style={styles.formTitle}>Product details</Text>
@@ -271,10 +392,16 @@ export function ScreenshotTrackingScreen({
         >
           <Text style={styles.primaryButtonText}>
             {isAnalyzing
-              ? "Analyzing screenshot…"
+              ? `Analyzing ${screenshotUris.length} screenshot${screenshotUris.length === 1 ? "" : "s"}… ${analysisElapsedSeconds}s`
               : "Review and add to Watched Items"}
           </Text>
         </Pressable>
+        {isAnalyzing && (
+          <Text style={styles.progressText}>
+            Gemini is checking the images together. This usually takes 5–10
+            seconds; you can continue editing after the result arrives.
+          </Text>
+        )}
         <Text style={styles.note}>
           This prototype keeps the item and screenshot reference on this device
           only.
@@ -315,6 +442,20 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   preview: { height: 220, resizeMode: "contain", width: "100%" },
+  previewGrid: { gap: 12, width: "100%" },
+  previewItem: {
+    borderBottomColor: "#333",
+    borderBottomWidth: 1,
+    paddingBottom: 10,
+    width: "100%",
+  },
+  previewActions: { flexDirection: "row", gap: 18, justifyContent: "center" },
+  removeAction: {
+    color: "#ff8b8b",
+    fontSize: 15,
+    fontWeight: "700",
+    marginTop: 14,
+  },
   formCard: {
     backgroundColor: "#161616",
     borderColor: "#2b2b2b",
@@ -349,6 +490,22 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   primaryButtonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  confirmButton: {
+    alignItems: "center",
+    borderColor: "#d4a72c",
+    borderRadius: 8,
+    borderWidth: 1,
+    marginTop: 14,
+    paddingVertical: 12,
+  },
+  confirmButtonText: { color: "#f2d675", fontSize: 14, fontWeight: "700" },
+  progressText: {
+    color: "#aaa",
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 10,
+    textAlign: "center",
+  },
   note: {
     color: "#777",
     fontSize: 12,
@@ -372,4 +529,18 @@ function normalizeAvailability(value: string): ScreenshotAvailability {
     return normalized;
   }
   return "unknown";
+}
+
+function formatMissingFields(fields: ScreenshotRecognition["missingFields"]) {
+  return fields
+    .map((field) =>
+      field === "productName"
+        ? "product name"
+        : field === "displayedPrice"
+          ? "displayed price"
+          : field === "retailer"
+            ? "retailer"
+            : "availability",
+    )
+    .join(", ");
 }

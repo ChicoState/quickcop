@@ -11,6 +11,7 @@ export type WatchedItem = {
   availability?: "in_stock" | "out_of_stock" | "limited" | "unknown";
   productUrl?: string;
   screenshotUri?: string;
+  screenshotUris?: string[];
 };
 
 const placeholderItems: WatchedItem[] = [

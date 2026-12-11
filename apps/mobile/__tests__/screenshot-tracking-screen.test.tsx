@@ -4,7 +4,7 @@ jest.mock("expo-image-picker", () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
 }));
 jest.mock("../features/api/screenshotRecognitionClient", () => ({
-  recognizeScreenshot: jest.fn().mockResolvedValue({
+  recognizeScreenshots: jest.fn().mockResolvedValue({
     ok: false,
     failure: "network",
   }),
@@ -12,7 +12,7 @@ jest.mock("../features/api/screenshotRecognitionClient", () => ({
 
 import * as ImagePicker from "expo-image-picker";
 import { fireEvent, render } from "@testing-library/react-native";
-import { recognizeScreenshot } from "../features/api/screenshotRecognitionClient";
+import { recognizeScreenshots } from "../features/api/screenshotRecognitionClient";
 
 import {
   ScreenshotTrackingScreen,
@@ -26,7 +26,7 @@ import {
 const requestPermission =
   ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock;
 const launchPicker = ImagePicker.launchImageLibraryAsync as jest.Mock;
-const recognizeScreenshotMock = recognizeScreenshot as jest.Mock;
+const recognizeScreenshotMock = recognizeScreenshots as jest.Mock;
 
 describe("ScreenshotTrackingScreen", () => {
   beforeEach(() => {
@@ -141,6 +141,10 @@ describe("ScreenshotTrackingScreen", () => {
         retailer: "Example Retailer",
         displayedPrice: "$129.99",
         availability: "in_stock",
+        missingFields: [],
+        conflicts: [],
+        differentProducts: false,
+        needsConfirmation: false,
       },
     });
     const screen = await render(<ScreenshotTrackingScreen />);
@@ -159,5 +163,18 @@ describe("ScreenshotTrackingScreen", () => {
       screen.getByLabelText("Displayed screenshot price").props.value,
     ).toBe("$129.99");
     expect(screen.getByLabelText("Availability").props.value).toBe("in_stock");
+  });
+
+  it("shows progress feedback while multi-image recognition is pending", async () => {
+    recognizeScreenshotMock.mockReturnValue(new Promise(() => undefined));
+    const screen = await render(<ScreenshotTrackingScreen />);
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Choose product screenshot" }),
+    );
+
+    expect(
+      screen.getByText(/Gemini is checking the images together/),
+    ).toBeTruthy();
   });
 });
