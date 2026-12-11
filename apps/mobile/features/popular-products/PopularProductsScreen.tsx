@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,11 +24,13 @@ const POKEMON_POSTER_IMAGE = require("../../assets/images/pokemon-30th-poster.we
 type PopularProductsScreenProps = {
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
+  onCreateAlert?: (productId: string, productName: string) => void;
 };
 
 export function PopularProductsScreen({
   navigation,
   onLogout,
+  onCreateAlert,
 }: PopularProductsScreenProps) {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
@@ -108,14 +111,28 @@ export function PopularProductsScreen({
             </View>
           ) : (
             filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                available={product.available}
-                localImage={POKEMON_POSTER_IMAGE}
-                name={product.name}
-                price={product.price}
-                store={product.store}
-              />
+              <View key={product.id}>
+                <ProductCard
+                  available={product.available}
+                  stockStatus={product.stockStatus}
+                  localImage={POKEMON_POSTER_IMAGE}
+                  name={product.name}
+                  price={product.price}
+                  store={product.store}
+                />
+                {onCreateAlert && product.catalogId ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Create alert for ${product.name}`}
+                    onPress={() =>
+                      onCreateAlert(product.catalogId!, product.name)
+                    }
+                    style={styles.alertButton}
+                  >
+                    <Text style={styles.alertButtonText}>Create alert</Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ))
           )}
         </View>
@@ -141,6 +158,12 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
   },
   productList: { gap: 12, marginTop: 20 },
+  alertButton: {
+    alignSelf: "flex-start",
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+  },
+  alertButtonText: { color: "#79DCA0", fontSize: 15, fontWeight: "600" },
   loadingIndicator: { marginTop: 24 },
   emptyCard: {
     alignItems: "center",

@@ -7,7 +7,9 @@ import {
 import { Request } from 'express';
 import { SupabaseService } from '../supabase/supabase.service';
 
-export type AuthedRequest = Request & { user: { id: string } };
+export type AuthedRequest = Request & {
+  user: { id: string; sessionId?: string };
+};
 
 @Injectable()
 export class SupabaseAuthGuard implements CanActivate {
@@ -32,7 +34,22 @@ export class SupabaseAuthGuard implements CanActivate {
       const { data, error } = await this.supabase.admin.auth.getUser(parts[1]);
       if (error || !data.user) throw new UnauthorizedException();
 
-      req.user = { id: data.user.id };
+      let sessionId: string | undefined;
+      try {
+        const claims = JSON.parse(
+          Buffer.from(parts[1].split('.')[1], 'base64url').toString('utf8'),
+        ) as { session_id?: unknown };
+        if (
+          typeof claims.session_id === 'string' &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            claims.session_id,
+          )
+        )
+          sessionId = claims.session_id;
+      } catch {
+        // Other endpoints still use the verified user; push registration requires a session ID.
+      }
+      req.user = { id: data.user.id, sessionId };
       return true;
     } catch {
       throw new UnauthorizedException();

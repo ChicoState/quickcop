@@ -6,6 +6,7 @@ jest.mock("../features/api/productsClient", () => ({
     data: [
       {
         id: "switch-2",
+        catalogId: "11111111-1111-4111-8111-111111111111",
         name: "Nintendo Switch 2",
         store: "Target",
         price: "$449.99",
@@ -38,6 +39,32 @@ jest.mock("../features/api/productsClient", () => ({
 import { PopularProductsScreen } from "../features/popular-products/PopularProductsScreen";
 
 describe("PopularProductsScreen", () => {
+  it("keeps alert creation hidden unless enabled by its parent", async () => {
+    const screen = await render(<PopularProductsScreen />);
+    await waitFor(() =>
+      expect(screen.getByText("Nintendo Switch 2")).toBeTruthy(),
+    );
+    expect(
+      screen.queryByLabelText("Create alert for Nintendo Switch 2"),
+    ).toBeNull();
+  });
+
+  it("opens alert creation with the catalog ID when enabled", async () => {
+    const onCreateAlert = jest.fn();
+    const screen = await render(
+      <PopularProductsScreen onCreateAlert={onCreateAlert} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Nintendo Switch 2")).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByLabelText("Create alert for Nintendo Switch 2"),
+    );
+    expect(onCreateAlert).toHaveBeenCalledWith(
+      "11111111-1111-4111-8111-111111111111",
+      "Nintendo Switch 2",
+    );
+  });
   it("shows products with their stores and prices", async () => {
     const screen = await render(<PopularProductsScreen />);
 

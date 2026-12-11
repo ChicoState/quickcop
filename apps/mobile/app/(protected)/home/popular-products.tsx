@@ -13,6 +13,15 @@ export default function PopularProductsRoute() {
       onLogout={() => {
         void logout();
       }}
+      onCreateAlert={
+        process.env.EXPO_PUBLIC_PRODUCT_ALERTS_ENABLED === "true"
+          ? (productId, productName) =>
+              router.push({
+                pathname: "/(protected)/create-alert",
+                params: { productId, productName },
+              } as never)
+          : undefined
+      }
     />
   );
 }

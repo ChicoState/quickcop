@@ -8,6 +8,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import type { ShopifyProductResponse } from './shopify-product.types';
 
 type ProductRow = {
+  id: string;
   slug: string;
   name: string;
   store: string;
@@ -15,6 +16,7 @@ type ProductRow = {
 };
 
 type TrackedProduct = {
+  catalogId: string;
   id: string;
   name: string;
   store: string;
@@ -22,11 +24,13 @@ type TrackedProduct = {
 };
 
 export type ProductStockDto = {
+  catalogId: string;
   id: string;
   name: string;
   store: string;
   price: string;
   available: boolean;
+  stockStatus: 'in_stock' | 'out_of_stock' | 'unknown';
   imageUrl: string | null;
   checkedAt: string;
 };
@@ -68,12 +72,13 @@ export class ProductsService {
   private async listTrackedProducts(): Promise<TrackedProduct[]> {
     const { data, error } = await this.db
       .from('products')
-      .select('slug, name, store, shopify_url')
+      .select('id, slug, name, store, shopify_url')
       .order('created_at', { ascending: true });
 
     if (error) throw new InternalServerErrorException();
 
     return (data as ProductRow[]).map((row) => ({
+      catalogId: row.id,
       id: row.slug,
       name: row.name,
       store: row.store,
@@ -90,24 +95,34 @@ export class ProductsService {
 
       const data = (await res.json()) as ShopifyProductResponse;
       const variant = data.variants?.[0];
+      const available = variant ? variant.available : data.available;
 
       return {
+        catalogId: product.catalogId,
         id: product.id,
         name: product.name,
         store: product.store,
         price: formatPrice(variant?.price ?? data.price),
-        available: variant ? variant.available : data.available,
+        available: available === true,
+        stockStatus:
+          typeof available !== 'boolean'
+            ? 'unknown'
+            : available
+              ? 'in_stock'
+              : 'out_of_stock',
         imageUrl: normalizeImageUrl(data.featured_image),
         checkedAt: new Date().toISOString(),
       };
     } catch (error) {
       this.logger.warn(`Stock check failed for ${product.id}: ${error}`);
       return {
+        catalogId: product.catalogId,
         id: product.id,
         name: product.name,
         store: product.store,
         price: '',
         available: false,
+        stockStatus: 'unknown',
         imageUrl: null,
         checkedAt: new Date().toISOString(),
       };

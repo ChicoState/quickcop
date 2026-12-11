@@ -21,6 +21,21 @@ const alerts: PriceAlert[] = [
 ];
 
 describe("NotificationsScreen", () => {
+  it("offers quiet hours only when the feature is enabled by its parent", async () => {
+    const onManageQuietHours = jest.fn();
+    const screen = await render(
+      <NotificationsScreen
+        alerts={[]}
+        onManageDeliveryPreferences={jest.fn()}
+        onToggleAlert={jest.fn()}
+        onManageQuietHours={onManageQuietHours}
+      />,
+    );
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Manage quiet hours" }),
+    );
+    expect(onManageQuietHours).toHaveBeenCalledTimes(1);
+  });
   it("shows a server price-drop alert and lets the user toggle it", async () => {
     const screen = await render(
       <NotificationsScreen

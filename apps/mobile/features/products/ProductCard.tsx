@@ -8,6 +8,7 @@ type ProductCardProps = {
   store: string;
   price: string;
   available?: boolean;
+  stockStatus?: "in_stock" | "out_of_stock" | "unknown";
   imageUrl?: string | null;
   localImage?: ImageSourcePropType;
 };
@@ -18,6 +19,7 @@ export function ProductCard({
   store,
   price,
   available,
+  stockStatus,
   imageUrl,
   localImage,
 }: ProductCardProps) {
@@ -47,11 +49,19 @@ export function ProductCard({
           <View
             style={[
               styles.stockBadge,
-              available ? styles.inStockBadge : styles.outOfStockBadge,
+              stockStatus === "unknown"
+                ? styles.unknownBadge
+                : available
+                  ? styles.inStockBadge
+                  : styles.outOfStockBadge,
             ]}
           >
             <Text style={styles.stockBadgeText}>
-              {available ? "In Stock" : "Out of Stock"}
+              {stockStatus === "unknown"
+                ? "Stock unknown"
+                : available
+                  ? "In Stock"
+                  : "Out of Stock"}
             </Text>
           </View>
         )}
@@ -114,5 +124,6 @@ const styles = StyleSheet.create({
   },
   inStockBadge: { backgroundColor: "#1d3a28" },
   outOfStockBadge: { backgroundColor: "#3a1d1d" },
+  unknownBadge: { backgroundColor: "#444" },
   stockBadgeText: { color: "#fff", fontSize: 12, fontWeight: "600" },
 });
