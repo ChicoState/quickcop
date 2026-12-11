@@ -20,9 +20,12 @@ Set these values in a local, uncommitted `apps/mobile/.env` file:
 EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 EXPO_PUBLIC_API_URL=https://your-api.example.com
+EXPO_PUBLIC_WEB_SCRAPER_URL=http://localhost:3001
 ```
 
 For local Supabase development, use the local project URL appropriate to the emulator (`http://10.0.2.2:54321` for Android). For the local API, use `http://10.0.2.2:3000` from Android. EAS builds should receive the public Supabase values and HTTPS API URL through EAS environment variables. The app fails closed when required configuration is missing or invalid.
+
+Run `npm run webscraper:start` from the repository root for local product previews and watched items. The same scraper URL works in the browser and in an Android Studio emulator development bundle, where the app uses `10.0.2.2` to reach the host. Use an HTTPS scraper URL for release builds.
 
 The login screen is the initial public route. Protected routes require a restored Supabase session; **Log out** clears the device session immediately and reports if remote revocation could not be completed.
 

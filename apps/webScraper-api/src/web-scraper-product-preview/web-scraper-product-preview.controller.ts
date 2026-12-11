@@ -79,6 +79,12 @@ function productPreviewApiError(
         code,
         "The store page could not be fetched.",
       );
+    case "FETCH_TIMEOUT":
+      return apiError(
+        HttpStatus.GATEWAY_TIMEOUT,
+        code,
+        "The store took too long to respond. Try again.",
+      );
     case "UNSUPPORTED_PAGE":
       return apiError(
         HttpStatus.UNPROCESSABLE_ENTITY,

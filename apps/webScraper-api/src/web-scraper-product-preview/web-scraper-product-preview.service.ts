@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 const MAX_HTML_BYTES = 1_000_000;
-const FETCH_TIMEOUT_MS = 5_000;
+const PREVIEW_TIMEOUT_MS = 8_000;
 const MAX_REDIRECTS = 5;
 
 export type WebScraperProductPreview = {
@@ -17,6 +17,7 @@ export type WebScraperProductPreviewErrorCode =
   | "INVALID_URL"
   | "UNSAFE_URL"
   | "FETCH_FAILED"
+  | "FETCH_TIMEOUT"
   | "UNSUPPORTED_PAGE"
   | "PRODUCT_NOT_FOUND";
 
@@ -26,7 +27,7 @@ export class WebScraperProductPreviewError extends Error {
   }
 }
 
-type Fetcher = (url: URL) => Promise<Response>;
+type Fetcher = (url: URL, signal: AbortSignal) => Promise<Response>;
 type UrlValidator = (url: string) => Promise<URL>;
 
 export class WebScraperProductPreviewService {
@@ -36,12 +37,37 @@ export class WebScraperProductPreviewService {
   ) {}
 
   async preview(rawUrl: string): Promise<WebScraperProductPreview> {
+    const controller = new AbortController();
+    const timeoutError = new WebScraperProductPreviewError("FETCH_TIMEOUT");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(timeoutError);
+        controller.abort(timeoutError);
+      }, PREVIEW_TIMEOUT_MS);
+    });
+    try {
+      return await Promise.race([
+        this.previewPage(rawUrl, controller.signal),
+        deadline,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async previewPage(
+    rawUrl: string,
+    signal: AbortSignal,
+  ): Promise<WebScraperProductPreview> {
     let url = await this.validateUrl(rawUrl);
     let response: Response;
 
     for (let redirectCount = 0; ; redirectCount += 1) {
-      response = await this.fetcher(url);
+      signal.throwIfAborted();
+      response = await this.fetcher(url, signal);
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      discardBody(response);
       if (redirectCount >= MAX_REDIRECTS) {
         throw new WebScraperProductPreviewError("FETCH_FAILED");
       }
@@ -52,10 +78,12 @@ export class WebScraperProductPreviewService {
     }
 
     if (!response.ok) {
+      discardBody(response);
       throw new WebScraperProductPreviewError("FETCH_FAILED");
     }
 
     if (!response.headers.get("content-type")?.includes("text/html")) {
+      discardBody(response);
       throw new WebScraperProductPreviewError("UNSUPPORTED_PAGE");
     }
 
@@ -121,7 +149,10 @@ async function assertPublicHttpsUrl(rawUrl: string): Promise<URL> {
   return url;
 }
 
-async function fetchProductPage(url: URL): Promise<Response> {
+async function fetchProductPage(
+  url: URL,
+  signal: AbortSignal,
+): Promise<Response> {
   try {
     return await fetch(url, {
       headers: {
@@ -131,16 +162,21 @@ async function fetchProductPage(url: URL): Promise<Response> {
           "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
       },
       redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal,
     });
   } catch {
     throw new WebScraperProductPreviewError("FETCH_FAILED");
   }
 }
 
+function discardBody(response: Response): void {
+  void response.body?.cancel().catch(() => {});
+}
+
 async function readHtml(response: Response): Promise<string> {
   const contentLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_HTML_BYTES) {
+    discardBody(response);
     throw new WebScraperProductPreviewError("UNSUPPORTED_PAGE");
   }
 
@@ -152,7 +188,9 @@ async function readHtml(response: Response): Promise<string> {
   const chunks: Uint8Array[] = [];
   let length = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch(() => {
+      throw new WebScraperProductPreviewError("FETCH_FAILED");
+    });
     if (done) break;
     length += value.byteLength;
     if (length > MAX_HTML_BYTES) {

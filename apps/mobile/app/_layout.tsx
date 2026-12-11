@@ -36,7 +36,21 @@ function RootNavigator() {
     );
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const userId =
+    authState.status === "authenticated" ? authState.session.user.id : null;
+
+  return (
+    <WatchedItemsProvider
+      key={userId}
+      accessToken={
+        authState.status === "authenticated"
+          ? authState.session.access_token
+          : undefined
+      }
+    >
+      <Stack screenOptions={{ headerShown: false }} />
+    </WatchedItemsProvider>
+  );
 }
 
 export default function RootLayout() {
@@ -46,10 +60,8 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <WatchedItemsProvider>
-        <StatusBar style="light" />
-        <RootNavigator />
-      </WatchedItemsProvider>
+      <StatusBar style="light" />
+      <RootNavigator />
     </AuthProvider>
   );
 }

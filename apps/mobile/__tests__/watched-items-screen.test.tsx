@@ -102,9 +102,7 @@ describe("WatchedItemsScreen", () => {
 
     expect(screen.getByText("No watched items yet")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Add a product URL to start tracking its price locally.",
-      ),
+      screen.getByText("Add a product URL to start tracking its price."),
     ).toBeTruthy();
   });
 });

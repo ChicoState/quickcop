@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
 
 import {
   WebScraperProductPreviewError,
@@ -6,6 +6,35 @@ import {
 } from "../../apps/webScraper-api/src/web-scraper-product-preview/web-scraper-product-preview.service";
 
 describe("WebScraperProductPreviewService", () => {
+  it("bounds the total time across multiple retailer redirects", async () => {
+    jest.useFakeTimers();
+    try {
+      const fetcher = jest.fn(async (url: URL, signal: AbortSignal) => {
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
+        expect(url.protocol).toBe("https:");
+        signal.throwIfAborted();
+        return new Response(null, {
+          status: 302,
+          headers: { location: "/product" },
+        });
+      });
+      const service = new WebScraperProductPreviewService(
+        fetcher,
+        async (url) => new URL(url),
+      );
+      const result = expect(
+        service.preview("https://store.example/widget"),
+      ).rejects.toMatchObject({ code: "FETCH_TIMEOUT" });
+
+      await jest.advanceTimersByTimeAsync(8_000);
+      await result;
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(fetcher.mock.calls[0][1].aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("returns a product name and current price from JSON-LD metadata", async () => {
     const service = createService(async () => productPageResponse());
 

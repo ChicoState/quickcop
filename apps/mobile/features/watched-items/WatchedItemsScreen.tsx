@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   Image,
@@ -16,22 +16,14 @@ import {
   requestProductPreview,
   type ProductPreview,
 } from "../api/productPreviewClient";
+import type { NewWatchedItem, WatchedItem } from "../api/watchedItemsClient";
 import {
   AuthenticatedHeader,
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
 import { useWatchedItems } from "./WatchedItemsContext";
 
-export type WatchedItem = {
-  id: string;
-  name: string;
-  store: string;
-  currentPrice: string;
-  targetPrice: string;
-  alertEnabled: boolean;
-  imageUrl?: string;
-};
-
+export type { WatchedItem } from "../api/watchedItemsClient";
 export type { ProductPreview } from "../api/productPreviewClient";
 
 const placeholderItems: WatchedItem[] = [
@@ -67,16 +59,14 @@ export function WatchedItemsScreen({
   onLogout,
 }: WatchedItemsScreenProps) {
   const sharedItems = useWatchedItems();
-  const [localItems, setLocalItems] = useState(
-    initialItems ?? placeholderItems,
-  );
+  const [localItems, setLocalItems] = useState(initialItems);
   const items = sharedItems?.items ?? localItems;
-  const updateItems = (
-    updater: (currentItems: WatchedItem[]) => WatchedItem[],
-  ) => {
-    if (sharedItems) sharedItems.setItems(updater);
-    else setLocalItems(updater);
-  };
+  const isLoading = sharedItems?.isLoading ?? false;
+  const loadError = sharedItems?.loadError;
+  const [isSaving, setIsSaving] = useState(false);
+  const writeInProgress = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const actionsDisabled = isLoading || Boolean(loadError) || isSaving;
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [productUrl, setProductUrl] = useState("");
   const [targetPrice, setTargetPrice] = useState("");
@@ -104,26 +94,58 @@ export function WatchedItemsScreen({
     }
   }
 
+  async function writeItem(write: () => void | Promise<void>) {
+    if (writeInProgress.current) return;
+    writeInProgress.current = true;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await write();
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "Could not update watched items.",
+      );
+    } finally {
+      writeInProgress.current = false;
+      setIsSaving(false);
+    }
+  }
+
   function addItem() {
     if (!preview || !targetPrice.trim()) return;
 
-    updateItems((currentItems) => [
-      ...currentItems,
-      {
-        id: `${preview.sourceUrl}-${Date.now()}`,
-        name: preview.name,
-        store: storeName(preview.sourceUrl),
-        currentPrice: formatCurrency(preview.priceCents, preview.currency),
-        targetPrice: formatPrice(targetPrice.trim()),
-        alertEnabled: true,
-        imageUrl: preview.images[0],
-      },
-    ]);
-    setProductUrl("");
-    setTargetPrice("");
-    setPreview(null);
-    setPreviewError(null);
-    setIsAddingItem(false);
+    const price = targetPrice.trim();
+    if (!/^\$?\d+(?:\.\d{1,2})?$/.test(price)) {
+      setSaveError("Enter a valid target price.");
+      return;
+    }
+
+    const item: NewWatchedItem = {
+      name: preview.name,
+      store: storeName(preview.sourceUrl),
+      currentPrice: formatCurrency(preview.priceCents, preview.currency),
+      targetPrice: formatPrice(price),
+      imageUrl: preview.images[0],
+      sourceUrl: preview.sourceUrl,
+    };
+
+    void writeItem(async () => {
+      if (sharedItems) {
+        await sharedItems.save(item);
+      } else {
+        setLocalItems((current) => [
+          ...current,
+          {
+            ...item,
+            id: `${item.sourceUrl}-${Date.now()}`,
+            alertEnabled: true,
+          },
+        ]);
+      }
+      closeForm();
+    });
   }
 
   function closeForm() {
@@ -132,20 +154,25 @@ export function WatchedItemsScreen({
     setTargetPrice("");
     setPreview(null);
     setPreviewError(null);
+    setSaveError(null);
   }
 
   function removeItem(id: string) {
-    updateItems((currentItems) =>
-      currentItems.filter((item) => item.id !== id),
-    );
+    void writeItem(() => {
+      if (sharedItems) return sharedItems.remove(id);
+      setLocalItems((current) => current.filter((item) => item.id !== id));
+    });
   }
 
   function setAlertEnabled(id: string, alertEnabled: boolean) {
-    updateItems((currentItems) =>
-      currentItems.map((item) =>
-        item.id === id ? { ...item, alertEnabled } : item,
-      ),
-    );
+    void writeItem(() => {
+      if (sharedItems) return sharedItems.setAlert(id, alertEnabled);
+      setLocalItems((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, alertEnabled } : item,
+        ),
+      );
+    });
   }
 
   return (
@@ -165,6 +192,7 @@ export function WatchedItemsScreen({
           <Pressable
             accessibilityLabel="Add item"
             accessibilityRole="button"
+            disabled={isSaving}
             onPress={() => setIsAddingItem(true)}
             style={styles.addButton}
           >
@@ -178,6 +206,7 @@ export function WatchedItemsScreen({
               Watch an item
             </Text>
             <TextInput
+              editable={!isSaving && !isPreviewing}
               accessibilityLabel="Product URL"
               autoCapitalize="none"
               autoCorrect={false}
@@ -193,7 +222,7 @@ export function WatchedItemsScreen({
             />
             <Pressable
               accessibilityRole="button"
-              disabled={isPreviewing || !productUrl.trim()}
+              disabled={isPreviewing || isSaving || !productUrl.trim()}
               onPress={previewItem}
               style={styles.previewButton}
             >
@@ -214,6 +243,7 @@ export function WatchedItemsScreen({
               </View>
             )}
             <TextInput
+              editable={!isSaving}
               accessibilityLabel="Target price"
               inputMode="decimal"
               keyboardType="decimal-pad"
@@ -226,6 +256,7 @@ export function WatchedItemsScreen({
             <View style={styles.formActions}>
               <Pressable
                 accessibilityRole="button"
+                disabled={isSaving || isPreviewing}
                 onPress={closeForm}
                 style={styles.cancelButton}
               >
@@ -233,7 +264,7 @@ export function WatchedItemsScreen({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                disabled={!preview || !targetPrice.trim()}
+                disabled={actionsDisabled || !preview || !targetPrice.trim()}
                 onPress={addItem}
                 style={styles.watchButton}
               >
@@ -243,11 +274,29 @@ export function WatchedItemsScreen({
           </View>
         )}
 
-        {items.length === 0 ? (
+        {saveError && (
+          <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+            {saveError}
+          </Text>
+        )}
+        {isLoading ? (
+          <Text accessibilityLiveRegion="polite" style={styles.emptyText}>
+            Loading watched items…
+          </Text>
+        ) : loadError ? (
+          <View style={styles.emptyCard}>
+            <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+              {loadError}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={sharedItems?.retry}>
+              <Text style={styles.addButtonText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : items.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No watched items yet</Text>
             <Text style={styles.emptyText}>
-              Add a product URL to start tracking its price locally.
+              Add a product URL to start tracking its price.
             </Text>
           </View>
         ) : (
@@ -267,6 +316,7 @@ export function WatchedItemsScreen({
                     <Text style={styles.store}>{item.store}</Text>
                   </View>
                   <Switch
+                    disabled={actionsDisabled}
                     accessibilityLabel={`${item.name} price alert`}
                     onValueChange={(enabled) =>
                       setAlertEnabled(item.id, enabled)
@@ -287,6 +337,7 @@ export function WatchedItemsScreen({
                 <Pressable
                   accessibilityLabel={`Unwatch ${item.name}`}
                   accessibilityRole="button"
+                  disabled={actionsDisabled}
                   onPress={() => removeItem(item.id)}
                   style={styles.unwatchButton}
                 >
