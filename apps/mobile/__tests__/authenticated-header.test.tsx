@@ -1,4 +1,5 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Alert } from "react-native";
 
 import { AuthenticatedHeader } from "../features/navigation/AuthenticatedHeader";
 
@@ -39,6 +40,7 @@ describe("AuthenticatedHeader", () => {
   });
 
   it("signs out and navigates to login", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const replace = jest.fn();
     const screen = await render(
       <AuthenticatedHeader
@@ -50,6 +52,19 @@ describe("AuthenticatedHeader", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
     await fireEvent.press(screen.getByRole("button", { name: "Log out" }));
 
+    expect(replace).not.toHaveBeenCalled();
+    alert.mock.lastCall?.[2]
+      ?.find(({ text }) => text === "Cancel")
+      ?.onPress?.();
+    expect(replace).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Log out" }));
+    alert.mock.lastCall?.[2]
+      ?.find(({ text }) => text === "Log out")
+      ?.onPress?.();
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
     expect(replace).toHaveBeenCalledWith("/");
+    alert.mockRestore();
   });
 });

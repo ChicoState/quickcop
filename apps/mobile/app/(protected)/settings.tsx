@@ -12,8 +12,14 @@ export default function SettingsRoute() {
       logoutPending={logoutState === "pending"}
       navigation={{ replace: (route) => router.replace(route as never) }}
       onAccountInfo={() => router.push("/(protected)/account")}
-      onLogout={() => {
-        void logout();
+      onNotifications={() =>
+        router.push({
+          pathname: "/(protected)/account",
+          params: { section: "alerts" },
+        })
+      }
+      onLogout={async () => {
+        await logout();
       }}
     />
   );

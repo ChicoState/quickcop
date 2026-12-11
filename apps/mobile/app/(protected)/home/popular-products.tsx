@@ -10,8 +10,8 @@ export default function PopularProductsRoute() {
   return (
     <PopularProductsScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
-      onLogout={() => {
-        void logout();
+      onLogout={async () => {
+        await logout();
       }}
     />
   );

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { confirmLogout } from "../auth/confirmLogout";
 
 export type AuthenticatedNavigation = {
   replace: (route: string) => void;
@@ -10,6 +12,7 @@ type AuthenticatedHeaderProps = {
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
   onNavigate?: (route: string) => void;
+  onMenuOpen?: () => void;
 };
 
 const menuItems = [
@@ -29,8 +32,10 @@ export function AuthenticatedHeader({
   navigation,
   onLogout,
   onNavigate,
+  onMenuOpen,
 }: AuthenticatedHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuTrigger = useRef<View>(null);
 
   function navigate(route: string) {
     setMenuOpen(false);
@@ -41,10 +46,10 @@ export function AuthenticatedHeader({
     }
   }
 
-  async function handleLogout() {
+  function handleLogout() {
     setMenuOpen(false);
     if (onLogout) {
-      await onLogout();
+      confirmLogout(onLogout, () => menuTrigger.current);
     }
   }
 
@@ -53,10 +58,14 @@ export function AuthenticatedHeader({
       <View style={styles.header}>
         <View style={styles.brandGroup}>
           <Pressable
+            ref={menuTrigger}
             accessibilityLabel="Open menu"
             accessibilityRole="button"
             accessibilityState={{ expanded: menuOpen }}
-            onPress={() => setMenuOpen((isOpen) => !isOpen)}
+            onPress={() => {
+              if (!menuOpen) onMenuOpen?.();
+              setMenuOpen(!menuOpen);
+            }}
             style={styles.iconButton}
           >
             <Text style={styles.iconText}>☰</Text>

@@ -10,8 +10,8 @@ export default function WatchedItemsRoute() {
   return (
     <WatchedItemsScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
-      onLogout={() => {
-        void logout();
+      onLogout={async () => {
+        await logout();
       }}
     />
   );

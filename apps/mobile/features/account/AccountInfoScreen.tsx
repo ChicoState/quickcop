@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   KeyboardAvoidingView,
   Linking,
@@ -7,15 +7,16 @@ import {
   ScrollView,
   Switch,
   Text,
-  TextInput,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AccountSaveError } from "../api/accountClient";
+import { ProfileField } from "./ProfileField";
 import { normalizeNotificationPreferences } from "./types";
 import type {
   AccountInfo,
+  AccountProfileChanges,
   AlertType,
   DeliveryChannel,
   NotificationPreferences,
@@ -24,7 +25,14 @@ import { accountStyles } from "./styles";
 
 type AccountInfoScreenProps = {
   account: AccountInfo;
-  onSave: (account: AccountInfo) => Promise<void>;
+  header?: ReactNode;
+  onSave: (profile: AccountProfileChanges) => Promise<void>;
+  onSavePreference: (
+    alertType: AlertType,
+    channel: DeliveryChannel,
+    enabled: boolean,
+  ) => Promise<void>;
+  openAlertPreferences?: boolean;
 };
 
 const alertRows: Array<{ key: AlertType; label: string }> = [
@@ -42,75 +50,73 @@ function preferenceLabel(alertType: AlertType, channel: DeliveryChannel) {
   return `${alertLabel} ${channelLabel} alerts`;
 }
 
-export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
-  const [email, setEmail] = useState(account.email);
-  const [phone, setPhone] = useState(account.phone ?? "");
+export function AccountInfoScreen({
+  account,
+  header,
+  onSave,
+  onSavePreference,
+  openAlertPreferences,
+}: AccountInfoScreenProps) {
   const [preferences, setPreferences] = useState<NotificationPreferences>(() =>
     normalizeNotificationPreferences(account.notificationPreferences),
   );
-  const [username, setUsername] = useState(account.username);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
+  const confirmedPreferences = useRef(preferences);
+  const latestPreferenceSaves = useRef(new Map<string, symbol>());
+  const [preferenceStatus, setPreferenceStatus] = useState<
+    Record<string, "saving" | "failed" | undefined>
+  >({});
+  const [deviceSettingsError, setDeviceSettingsError] = useState(false);
+  const scrollView = useRef<ScrollView>(null);
+  const didScrollToAlerts = useRef(false);
 
-  function updatePreference(
+  function scrollToAlerts({ nativeEvent }: LayoutChangeEvent) {
+    if (!openAlertPreferences || didScrollToAlerts.current) return;
+    didScrollToAlerts.current = true;
+    const { y } = nativeEvent.layout;
+    requestAnimationFrame(() =>
+      scrollView.current?.scrollTo({ y, animated: false }),
+    );
+  }
+
+  async function updatePreference(
     alertType: AlertType,
     channel: DeliveryChannel,
     value: boolean,
   ) {
-    setPreferences((current) => ({
-      ...current,
-      [alertType]: { ...current[alertType], [channel]: value },
-    }));
-  }
-
-  async function handleSave() {
-    const nextErrors: string[] = [];
-    const normalizedUsername = username.trim();
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (!normalizedUsername) {
-      nextErrors.push("Enter a username.");
+    function update(current: NotificationPreferences, enabled: boolean) {
+      return {
+        ...current,
+        [alertType]: { ...current[alertType], [channel]: enabled },
+      };
     }
 
-    if (!isValidEmail(normalizedEmail)) {
-      nextErrors.push("Enter a valid email address.");
-    }
+    const label = preferenceLabel(alertType, channel);
+    const save = Symbol(label);
+    latestPreferenceSaves.current.set(label, save);
+    setPreferences((current) => update(current, value));
+    setPreferenceStatus((current) => ({ ...current, [label]: "saving" }));
 
-    if (nextErrors.length > 0) {
-      setErrors(nextErrors);
-      setSaveMessage("");
-      return;
-    }
-
-    setErrors([]);
-    setIsSaving(true);
-    setSaveMessage("");
-
+    let failed = false;
     try {
-      await onSave({
-        ...account,
-        email: normalizedEmail,
-        notificationPreferences: preferences,
-        pendingEmail:
-          normalizedEmail === account.verifiedEmail ? null : normalizedEmail,
-        phone: phone.trim() || null,
-        username: normalizedUsername,
-      });
-      setSaveMessage(
-        normalizedEmail !== account.email
-          ? "Saved. Check your email to confirm the new address."
-          : "Changes saved.",
+      await onSavePreference(alertType, channel, value);
+      confirmedPreferences.current = update(
+        confirmedPreferences.current,
+        value,
       );
-    } catch (error) {
-      setSaveMessage(
-        error instanceof AccountSaveError
-          ? error.message
-          : "We could not save your changes. Try again.",
-      );
-    } finally {
-      setIsSaving(false);
+    } catch {
+      failed = true;
     }
+
+    if (latestPreferenceSaves.current.get(label) !== save) return;
+    latestPreferenceSaves.current.delete(label);
+    if (failed) {
+      const confirmed = confirmedPreferences.current[alertType][channel];
+      setPreferences((current) => update(current, confirmed));
+    }
+    setPreferenceStatus((current) => ({
+      ...current,
+      [label]: failed ? "failed" : undefined,
+    }));
   }
 
   return (
@@ -120,9 +126,11 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
         style={accountStyles.screen}
       >
         <ScrollView
+          ref={scrollView}
           contentContainerStyle={accountStyles.content}
           keyboardShouldPersistTaps="handled"
         >
+          {header}
           <Text accessibilityRole="header" style={accountStyles.title}>
             Account info
           </Text>
@@ -133,14 +141,34 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
           <Text accessibilityRole="header" style={accountStyles.sectionTitle}>
             Profile
           </Text>
-          <Field label="Username" onChangeText={setUsername} value={username} />
-          <Field
+          <Text style={accountStyles.helper}>
+            Profile edits save when you leave a field.
+          </Text>
+          <ProfileField
+            autoCapitalize="none"
+            autoCorrect={false}
+            label="Username"
+            initialValue={account.username}
+            normalize={(value) => value.trim().toLowerCase()}
+            validate={(value) => {
+              if (!value) return "Enter a username.";
+              if (!/^[a-z0-9_]{3,30}$/.test(value))
+                return "Use 3–30 letters, numbers, or underscores.";
+            }}
+            onSave={(username) => onSave({ username })}
+          />
+          <ProfileField
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
             label="Email"
-            onChangeText={setEmail}
-            value={email}
+            initialValue={account.email}
+            normalize={(value) => value.trim().toLowerCase()}
+            validate={(value) =>
+              isValidEmail(value) ? undefined : "Enter a valid email address."
+            }
+            successMessage="Saved. Check your email to confirm the new address."
+            onSave={(email) => onSave({ email })}
           />
           {account.pendingEmail ? (
             <Text style={accountStyles.helper}>
@@ -148,15 +176,24 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
               then, alerts go to {account.verifiedEmail}.
             </Text>
           ) : null}
-          <Field
+          <ProfileField
             autoComplete="tel"
             keyboardType="phone-pad"
             label="Phone number (optional)"
-            onChangeText={setPhone}
-            value={phone}
+            initialValue={account.phone ?? ""}
+            validate={(value) =>
+              value && !/^\+?\d{7,15}$/.test(value)
+                ? "Enter a valid phone number or leave it blank."
+                : undefined
+            }
+            onSave={(phone) => onSave({ phone: phone || null })}
           />
 
-          <Text accessibilityRole="header" style={accountStyles.sectionTitle}>
+          <Text
+            accessibilityRole="header"
+            onLayout={scrollToAlerts}
+            style={accountStyles.sectionTitle}
+          >
             Alert preferences
           </Text>
           <Text style={accountStyles.helper}>
@@ -179,6 +216,23 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
               />
             </View>
           ))}
+          {Object.values(preferenceStatus).includes("saving") ? (
+            <Text accessibilityLiveRegion="polite" style={accountStyles.helper}>
+              Saving alert preferences…
+            </Text>
+          ) : null}
+          {Object.entries(preferenceStatus).map(([label, status]) =>
+            status === "failed" ? (
+              <Text
+                key={label}
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={accountStyles.validation}
+              >
+                {`Couldn’t save ${label}. Try again.`}
+              </Text>
+            ) : null,
+          )}
           {account.pushAvailability === "unavailable" ? (
             <View style={accountStyles.availabilityNotice}>
               <Text style={accountStyles.helper}>
@@ -188,9 +242,7 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
                 accessibilityRole="button"
                 onPress={() =>
                   void Linking.openSettings().catch(() => {
-                    setSaveMessage(
-                      "Open your device settings to enable notifications.",
-                    );
+                    setDeviceSettingsError(true);
                   })
                 }
                 style={accountStyles.settingsLink}
@@ -199,64 +251,19 @@ export function AccountInfoScreen({ account, onSave }: AccountInfoScreenProps) {
                   Open notification settings
                 </Text>
               </Pressable>
+              {deviceSettingsError ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={accountStyles.helper}
+                >
+                  Open your device settings to enable notifications.
+                </Text>
+              ) : null}
             </View>
           ) : null}
-
-          {errors.map((error) => (
-            <Text
-              accessibilityLiveRegion="polite"
-              key={error}
-              style={accountStyles.validation}
-            >
-              {error}
-            </Text>
-          ))}
-          {saveMessage ? (
-            <Text accessibilityLiveRegion="polite" style={accountStyles.helper}>
-              {saveMessage}
-            </Text>
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={isSaving}
-            onPress={() => void handleSave()}
-            style={[
-              accountStyles.button,
-              isSaving ? accountStyles.buttonDisabled : undefined,
-            ]}
-          >
-            <Text style={accountStyles.buttonText}>
-              {isSaving ? "Saving changes…" : "Save changes"}
-            </Text>
-          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-type FieldProps = Pick<
-  ComponentProps<typeof TextInput>,
-  "autoCapitalize" | "autoComplete" | "autoCorrect" | "keyboardType"
-> & {
-  label: string;
-  onChangeText: (value: string) => void;
-  value: string;
-};
-
-function Field({ label, onChangeText, value, ...inputProps }: FieldProps) {
-  return (
-    <View style={accountStyles.inputGroup}>
-      <Text style={accountStyles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        onChangeText={onChangeText}
-        placeholderTextColor="#7A7A7A"
-        style={accountStyles.input}
-        value={value}
-        {...inputProps}
-      />
-    </View>
   );
 }
 

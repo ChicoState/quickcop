@@ -1,12 +1,24 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
+import AccountRoute from "../app/(protected)/account";
 import { AccountInfoContainer } from "../features/account/AccountInfoContainer";
+import { AuthenticatedHeader } from "../features/navigation/AuthenticatedHeader";
 import type { AccountInfo } from "../features/account/types";
 import {
   AccountSaveError,
   loadAccount,
   saveAccount,
+  saveNotificationPreference,
 } from "../features/api/accountClient";
+
+const mockReplace = jest.fn();
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
+  useRouter: () => ({ replace: mockReplace }),
+}));
+jest.mock("../features/auth/AuthProvider", () => ({
+  useAuth: () => ({ logout: jest.fn() }),
+}));
 
 jest.mock("../features/api/accountClient", () => {
   class AccountSaveError extends Error {}
@@ -14,11 +26,13 @@ jest.mock("../features/api/accountClient", () => {
     AccountSaveError,
     loadAccount: jest.fn(),
     saveAccount: jest.fn(),
+    saveNotificationPreference: jest.fn(),
   };
 });
 
 const mockedLoad = loadAccount as jest.MockedFunction<typeof loadAccount>;
 const mockedSave = saveAccount as jest.MockedFunction<typeof saveAccount>;
+const mockedSavePreference = jest.mocked(saveNotificationPreference);
 
 const loaded: Omit<AccountInfo, "pushAvailability"> = {
   email: "shopper@example.com",
@@ -43,6 +57,7 @@ describe("AccountInfoContainer", () => {
   beforeEach(() => {
     mockedLoad.mockReset();
     mockedSave.mockReset();
+    mockedSavePreference.mockReset();
   });
 
   it("shows a loading indicator while the account loads", async () => {
@@ -52,12 +67,32 @@ describe("AccountInfoContainer", () => {
     expect(screen.getByLabelText("Loading account")).toBeTruthy();
   });
 
-  it("renders the loaded account", async () => {
+  it("opens the QuickCop menu on the Account route", async () => {
     mockedLoad.mockResolvedValue({ ok: true, data: loaded });
-    const { screen } = await renderContainer();
+    const screen = await render(<AccountRoute />);
 
     expect(await screen.findByDisplayValue("quickcop_user")).toBeTruthy();
     expect(screen.getByDisplayValue("shopper@example.com")).toBeTruthy();
+    expect(screen.getByText("QuickCop")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    expect(mockReplace).toHaveBeenCalledWith("/settings");
+  });
+
+  it("keeps the QuickCop menu available when loading fails", async () => {
+    mockedLoad.mockResolvedValue({ ok: false, failure: { kind: "network" } });
+    const replace = jest.fn();
+    const screen = await render(
+      <AccountInfoContainer
+        onUnauthorized={jest.fn()}
+        header={<AuthenticatedHeader navigation={{ replace }} />}
+      />,
+    );
+    await screen.findByText("Unable to connect. Try again.");
+    expect(screen.getByText("QuickCop")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
+    expect(replace).toHaveBeenCalledWith("/settings");
   });
 
   it("saves changes and shows a success message", async () => {
@@ -67,7 +102,7 @@ describe("AccountInfoContainer", () => {
 
     await screen.findByDisplayValue("quickcop_user");
     await fireEvent.changeText(screen.getByLabelText("Username"), "new_name");
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent(screen.getByLabelText("Username"), "blur");
 
     await waitFor(() => {
       expect(mockedSave).toHaveBeenCalledWith(
@@ -75,6 +110,53 @@ describe("AccountInfoContainer", () => {
       );
     });
     expect(await screen.findByText("Changes saved.")).toBeTruthy();
+    expect(mockedSavePreference).not.toHaveBeenCalled();
+  });
+
+  it("saves a toggle on its own and preserves unsaved profile input", async () => {
+    mockedLoad.mockResolvedValue({ ok: true, data: loaded });
+    mockedSavePreference.mockResolvedValue();
+    const { screen } = await renderContainer();
+    await screen.findByDisplayValue("quickcop_user");
+    await fireEvent.changeText(screen.getByLabelText("Username"), "draft_name");
+    await fireEvent(
+      screen.getByLabelText("Restock push alerts"),
+      "valueChange",
+      false,
+    );
+
+    expect(mockedSavePreference).toHaveBeenCalledWith("restock", "push", false);
+    expect(screen.getByLabelText("Restock push alerts").props.value).toBe(
+      false,
+    );
+    expect(screen.getByDisplayValue("draft_name")).toBeTruthy();
+    expect(mockedSave).not.toHaveBeenCalled();
+  });
+
+  it("restores the last saved value if a preference fails", async () => {
+    mockedLoad.mockResolvedValue({ ok: true, data: loaded });
+    mockedSavePreference.mockRejectedValueOnce(new Error("offline"));
+    mockedSavePreference.mockResolvedValueOnce();
+    const { screen } = await renderContainer();
+    await screen.findByDisplayValue("quickcop_user");
+    await fireEvent(
+      screen.getByLabelText("Restock push alerts"),
+      "valueChange",
+      false,
+    );
+    await fireEvent(
+      screen.getByLabelText("Restock email alerts"),
+      "valueChange",
+      false,
+    );
+
+    expect(
+      await screen.findByText("Couldn’t save Restock push alerts. Try again."),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Restock push alerts").props.value).toBe(true);
+    expect(screen.getByLabelText("Restock email alerts").props.value).toBe(
+      false,
+    );
   });
 
   it("shows an offline message and recovers on retry", async () => {
@@ -128,7 +210,7 @@ describe("AccountInfoContainer", () => {
 
     await screen.findByDisplayValue("quickcop_user");
     await fireEvent.changeText(screen.getByLabelText("Username"), "taken_name");
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent(screen.getByLabelText("Username"), "blur");
 
     expect(await screen.findByText("That username is taken.")).toBeTruthy();
   });
@@ -155,13 +237,12 @@ describe("AccountInfoContainer", () => {
       screen.getByLabelText("Email"),
       "new@example.com",
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent(screen.getByLabelText("Email"), "blur");
 
     await waitFor(() => {
       expect(mockedSave).toHaveBeenCalledWith(
         expect.objectContaining({
           email: "new@example.com",
-          pendingEmail: "new@example.com",
         }),
       );
     });
