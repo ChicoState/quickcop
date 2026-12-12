@@ -1,11 +1,44 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import type { LookupAddress, LookupAllOptions } from "node:dns";
+import { lookup } from "node:dns/promises";
 
 import {
   WebScraperProductPreviewError,
   WebScraperProductPreviewService,
 } from "../../apps/webScraper-api/src/web-scraper-product-preview/web-scraper-product-preview.service";
 
+jest.mock("node:dns/promises", () => ({ lookup: jest.fn() }));
+
 describe("WebScraperProductPreviewService", () => {
+  it("uses a dedicated dispatcher for a validated HTTPS destination", async () => {
+    const resolve =
+      jest.mocked<
+        (
+          hostname: string,
+          options: LookupAllOptions,
+        ) => Promise<LookupAddress[]>
+      >(lookup);
+    resolve.mockResolvedValue([{ address: "93.184.215.14", family: 4 }]);
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => productPageResponse());
+    try {
+      const service = new WebScraperProductPreviewService();
+
+      await expect(
+        service.preview("https://store.example/widget"),
+      ).resolves.toMatchObject({ name: "Widget" });
+      expect(resolve).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(
+        expect.any(URL),
+        expect.objectContaining({ dispatcher: expect.any(Object) }),
+      );
+    } finally {
+      fetch.mockRestore();
+      resolve.mockReset();
+    }
+  });
+
   it("bounds the total time across multiple retailer redirects", async () => {
     jest.useFakeTimers();
     try {

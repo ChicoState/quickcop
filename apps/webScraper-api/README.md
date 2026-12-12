@@ -17,6 +17,8 @@ The API listens on `http://localhost:3001` by default. Set the `PORT` environmen
 
 Use the same Supabase project as the mobile app. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the shell or in an uncommitted `apps/webScraper-api/.env` file. Locally, the scraper also accepts the corresponding `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` values when both server variables are unset.
 
+From the repository root, run `supabase start` and `supabase migration up` to apply the watched-items migration to the local Supabase stack.
+
 Watched-item requests require `Authorization: Bearer <access-token>` from the signed-in user. Each account has one watch per product URL. Saving it again updates the product details and target price. The list and alert settings are stored in Supabase.
 
 | Method | Path                 | Effect                                     |

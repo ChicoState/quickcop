@@ -1,5 +1,8 @@
+import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { parse, IPv6 } from "ipaddr.js";
+import { Agent } from "undici";
 
 const MAX_HTML_BYTES = 1_000_000;
 const PREVIEW_TIMEOUT_MS = 8_000;
@@ -28,7 +31,7 @@ export class WebScraperProductPreviewError extends Error {
 }
 
 type Fetcher = (url: URL, signal: AbortSignal) => Promise<Response>;
-type UrlValidator = (url: string) => Promise<URL>;
+type UrlValidator = (url: string) => URL | Promise<URL>;
 
 export class WebScraperProductPreviewService {
   constructor(
@@ -107,7 +110,7 @@ export class WebScraperProductPreviewService {
   }
 }
 
-async function assertPublicHttpsUrl(rawUrl: string): Promise<URL> {
+function assertPublicHttpsUrl(rawUrl: string): URL {
   let url: URL;
 
   try {
@@ -125,24 +128,8 @@ async function assertPublicHttpsUrl(rawUrl: string): Promise<URL> {
     throw new WebScraperProductPreviewError("INVALID_URL");
   }
 
-  if (isIP(url.hostname)) {
-    if (!isPublicIpAddress(url.hostname)) {
-      throw new WebScraperProductPreviewError("UNSAFE_URL");
-    }
-    return url;
-  }
-
-  let addresses: Awaited<ReturnType<typeof lookup>>[];
-  try {
-    addresses = await lookup(url.hostname, { all: true });
-  } catch {
-    throw new WebScraperProductPreviewError("INVALID_URL");
-  }
-
-  if (
-    !addresses.length ||
-    addresses.some(({ address }) => !isPublicIpAddress(address))
-  ) {
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(hostname) && !isPublicIpAddress(hostname)) {
     throw new WebScraperProductPreviewError("UNSAFE_URL");
   }
 
@@ -153,20 +140,60 @@ async function fetchProductPage(
   url: URL,
   signal: AbortSignal,
 ): Promise<Response> {
+  const addresses = await resolvePublicAddresses(url.hostname);
+  signal.throwIfAborted();
+
+  // Keep the original hostname for TLS while connecting only to addresses
+  // from the lookup above. Each redirect gets its own validated addresses.
+  const dispatcher = new Agent({
+    connect: {
+      lookup(_hostname, options, callback) {
+        if (options.all) {
+          callback(null, addresses);
+        } else {
+          const { address, family } = addresses[0];
+          callback(null, address, family);
+        }
+      },
+    },
+  });
   try {
-    return await fetch(url, {
+    const options = {
       headers: {
         accept: "text/html,application/xhtml+xml",
         "accept-language": "en-US,en;q=0.9",
         "user-agent":
           "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",
       },
-      redirect: "manual",
+      redirect: "manual" as const,
       signal,
-    });
+      dispatcher,
+    };
+    return await fetch(url, options);
   } catch {
     throw new WebScraperProductPreviewError("FETCH_FAILED");
+  } finally {
+    void dispatcher.close().catch(() => {});
   }
+}
+
+async function resolvePublicAddresses(
+  hostname: string,
+): Promise<LookupAddress[]> {
+  let addresses: LookupAddress[];
+  try {
+    addresses = await lookup(hostname.replace(/^\[|\]$/g, ""), { all: true });
+  } catch {
+    throw new WebScraperProductPreviewError("INVALID_URL");
+  }
+
+  if (
+    !addresses.length ||
+    addresses.some(({ address }) => !isPublicIpAddress(address))
+  ) {
+    throw new WebScraperProductPreviewError("UNSAFE_URL");
+  }
+  return addresses;
 }
 
 function discardBody(response: Response): void {
@@ -524,25 +551,9 @@ function decodeHtml(value: string): string {
 }
 
 function isPublicIpAddress(address: string): boolean {
-  if (
-    address === "::1" ||
-    address === "::" ||
-    address.startsWith("fc") ||
-    address.startsWith("fd")
-  ) {
-    return false;
-  }
-
-  if (address.includes(":")) return !address.startsWith("fe80:");
-
-  const [first = 0, second = 0] = address.split(".").map(Number);
-  return !(
-    first === 0 ||
-    first === 10 ||
-    first === 127 ||
-    first >= 224 ||
-    (first === 169 && second === 254) ||
-    (first === 172 && second >= 16 && second <= 31) ||
-    (first === 192 && second === 168)
+  const ip = parse(address);
+  return (
+    ip.range() === "unicast" &&
+    (!(ip instanceof IPv6) || ip.match(IPv6.parse("2000::"), 3))
   );
 }
