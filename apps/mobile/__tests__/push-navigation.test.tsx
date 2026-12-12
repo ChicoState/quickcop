@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 
 const mockPush = jest.fn();
 let mockAuthenticated = true;
-let mockResponse: object | null = { actionIdentifier: "default" };
+const mockResponse: object | null = { actionIdentifier: "default" };
 
 jest.mock("expo-router", () => ({
   Stack: () => null,

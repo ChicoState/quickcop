@@ -56,6 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return "error";
     try {
       const { registerPushDevice } =
+        // Keep notification dependencies lazy so the app can handle native-module failures.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
       if (authStateRef.current !== current || logoutPromise.current)
         return "error";
@@ -84,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           let revoked = false;
           try {
             const { unregisterPushDevice } =
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
               require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
             revoked = await unregisterPushDevice(current.session.access_token);
           } catch {
@@ -190,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void enablePush(false);
     try {
       const { subscribeToPushTokenChanges } =
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
         require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
       return subscribeToPushTokenChanges(authState.session.access_token);
     } catch {

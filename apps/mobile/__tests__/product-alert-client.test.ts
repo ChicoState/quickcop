@@ -1,6 +1,9 @@
 import {
   createProductAlert,
+  deleteProductAlert,
   loadEligibleAlertStores,
+  loadProductAlerts,
+  loadProductAlertsPage,
   loadQuietHours,
   saveQuietHours,
 } from "../features/api/productAlertClient";
@@ -115,10 +118,6 @@ describe("saved product alerts", () => {
         ],
       })
       .mockResolvedValueOnce({ ok: true });
-    const {
-      loadProductAlerts,
-      deleteProductAlert,
-    } = require("../features/api/productAlertClient");
     expect(await loadProductAlerts()).toEqual([
       expect.objectContaining({ id: "a", name: "Shoes", type: "price_drop" }),
     ]);
@@ -153,9 +152,6 @@ it("loads an authenticated saved-alert page using its cursor", async () => {
       nextCursor: null,
     }),
   });
-  const {
-    loadProductAlertsPage,
-  } = require("../features/api/productAlertClient");
   expect(await loadProductAlertsPage("cursor")).toEqual({
     items: [expect.objectContaining({ id: "b", name: "Shoes" })],
     nextCursor: null,
