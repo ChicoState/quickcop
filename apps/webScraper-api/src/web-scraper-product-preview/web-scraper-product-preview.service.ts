@@ -11,7 +11,7 @@ const MAX_REDIRECTS = 5;
 export type WebScraperProductPreview = {
   name: string;
   priceCents: number;
-  currency: string;
+  currency: "USD";
   sourceUrl: string;
   images: string[];
 };
@@ -22,6 +22,7 @@ export type WebScraperProductPreviewErrorCode =
   | "FETCH_FAILED"
   | "FETCH_TIMEOUT"
   | "UNSUPPORTED_PAGE"
+  | "UNSUPPORTED_CURRENCY"
   | "PRODUCT_NOT_FOUND";
 
 export class WebScraperProductPreviewError extends Error {
@@ -32,6 +33,12 @@ export class WebScraperProductPreviewError extends Error {
 
 type Fetcher = (url: URL, signal: AbortSignal) => Promise<Response>;
 type UrlValidator = (url: string) => URL | Promise<URL>;
+type ProductPrice = { priceCents: number; currency?: "USD" | "non-USD" };
+type ProductDetails = ProductPrice & { name: string; images: string[] };
+type StructuredProduct = {
+  item: Record<string, unknown>;
+  group?: Record<string, unknown>;
+};
 
 export class WebScraperProductPreviewService {
   constructor(
@@ -95,15 +102,22 @@ export class WebScraperProductPreviewService {
       throw new WebScraperProductPreviewError("UNSUPPORTED_PAGE");
     }
 
-    const product = findProduct(html, url);
+    const metadata = readPageMetadata(html);
+    const product = findProduct(html, url, metadata);
     if (!product) {
       throw new WebScraperProductPreviewError("PRODUCT_NOT_FOUND");
+    }
+    if (
+      product.currency === "non-USD" ||
+      (product.currency === undefined && !hasUsLocale(html, metadata))
+    ) {
+      throw new WebScraperProductPreviewError("UNSUPPORTED_CURRENCY");
     }
 
     return {
       name: product.name,
       priceCents: product.priceCents,
-      currency: product.currency,
+      currency: "USD",
       sourceUrl: url.toString(),
       images: product.images,
     };
@@ -239,56 +253,142 @@ async function readHtml(response: Response): Promise<string> {
 function findProduct(
   html: string,
   baseUrl: URL,
-): WebScraperProductPreview | undefined {
+  metadata: Map<string, string>,
+): ProductDetails | undefined {
   const scripts = html.matchAll(
     /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi,
   );
+  const structuredProducts: (StructuredProduct & {
+    product: ProductDetails;
+  })[] = [];
 
   for (const script of scripts) {
-    const data = parseJson(script[1]);
-    for (const item of flattenJsonLd(data)) {
-      const product = toProductPreview(item, baseUrl);
-      if (product) {
-        return product.images.length > 0
-          ? product
-          : { ...product, images: findMetadataImages(html, baseUrl) };
-      }
+    for (const entry of flattenJsonLd(parseJson(script[1]))) {
+      const product = toProductPreview(entry.item, baseUrl);
+      if (product) structuredProducts.push({ ...entry, product });
     }
   }
 
-  const embeddedProduct = findEmbeddedProduct(html, baseUrl);
-  if (embeddedProduct) return embeddedProduct;
+  const matches = structuredProducts.filter(({ item }) =>
+    matchesProductPage(item, baseUrl),
+  );
+  const pageTitle = metadata.get("product:name") ?? metadata.get("og:title");
+  const anonymousProduct =
+    structuredProducts.length === 1 &&
+    productPageLinks(structuredProducts[0].item).length === 0 &&
+    (!pageTitle ||
+      pageTitle.trim().toLowerCase() ===
+        structuredProducts[0].product.name.toLowerCase())
+      ? structuredProducts[0].product
+      : undefined;
+  const product =
+    selectMatchingProduct(matches) ??
+    findMetadataProduct(html, metadata) ??
+    findMicrodataProduct(html) ??
+    findEmbeddedProduct(html, baseUrl) ??
+    anonymousProduct;
+  if (!product || product.images.length > 0) return product;
+  return { ...product, images: findMetadataImages(html, baseUrl) };
+}
 
-  const metadataProduct = findMetadataProduct(html);
-  if (metadataProduct) {
-    return { ...metadataProduct, images: findMetadataImages(html, baseUrl) };
-  }
+function selectMatchingProduct(
+  matches: (StructuredProduct & { product: ProductDetails })[],
+): ProductDetails | undefined {
+  const [first, ...siblings] = matches;
+  if (!first) return;
+  if (siblings.length === 0) return first.product;
 
-  const microdataProduct = findMicrodataProduct(html);
-  return microdataProduct
-    ? { ...microdataProduct, images: findMetadataImages(html, baseUrl) }
-    : undefined;
+  const { group, product } = first;
+  const name =
+    typeof group?.name === "string" ? decodeHtml(group.name).trim() : "";
+  if (
+    !name ||
+    siblings.some(
+      (sibling) =>
+        sibling.group !== group ||
+        sibling.product.priceCents !== product.priceCents ||
+        sibling.product.currency !== product.currency,
+    )
+  )
+    return;
+
+  // A shared product URL may list a separate offer for every size.
+  return {
+    ...product,
+    name,
+    images: product.images.filter((image) =>
+      siblings.every((sibling) => sibling.product.images.includes(image)),
+    ),
+  };
 }
 
 function findEmbeddedProduct(
   html: string,
   baseUrl: URL,
-): WebScraperProductPreview | undefined {
+): ProductDetails | undefined {
   const scripts = html.matchAll(
     /<script[^>]+type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi,
   );
 
+  let matchedProduct: ProductDetails | undefined;
   for (const script of scripts) {
     const data = parseJson(script[1]);
     for (const item of flattenJson(data)) {
+      if (!matchesProductPage(item, baseUrl)) continue;
       const product = toEmbeddedProduct(item, baseUrl);
-      if (product) {
-        return product.images.length > 0
-          ? product
-          : { ...product, images: findMetadataImages(html, baseUrl) };
-      }
+      if (!product) continue;
+      if (matchedProduct) return;
+      matchedProduct = product;
     }
   }
+  return matchedProduct;
+}
+
+function productPageLinks(item: Record<string, unknown>): string[] {
+  const mainPage = item.mainEntityOfPage;
+  return [
+    item.url,
+    item.productUrl,
+    item.canonicalUrl,
+    item["@id"],
+    isRecord(mainPage) ? (mainPage["@id"] ?? mainPage.url) : mainPage,
+  ].filter(
+    (value): value is string =>
+      typeof value === "string" && /^(?:https?:\/\/|\/)[^\s]/i.test(value),
+  );
+}
+
+function matchesProductPage(item: Record<string, unknown>, page: URL): boolean {
+  const links = productPageLinks(item);
+  if (links.length > 0) {
+    const pageKey = productPageKey(page);
+    return links.some((link) => {
+      const candidate = URL.parse(link, page);
+      return candidate !== null && productPageKey(candidate) === pageKey;
+    });
+  }
+
+  const pageIds = new Set([
+    page.pathname.split("/").filter(Boolean).at(-1)?.toLowerCase(),
+  ]);
+  for (const [key, value] of page.searchParams) {
+    if (/^(?:product[_-]?id|sku)$/i.test(key)) pageIds.add(value.toLowerCase());
+  }
+  return [item.productID, item.productId, item.item_id, item.sku].some(
+    (id) =>
+      (typeof id === "string" || typeof id === "number") &&
+      String(id).trim() !== "" &&
+      pageIds.has(String(id).trim().toLowerCase()),
+  );
+}
+
+function productPageKey(url: URL): string {
+  const params = new URLSearchParams(url.search);
+  for (const name of new Set(params.keys())) {
+    if (/^(?:utm_|(?:gclid|fbclid)$)/i.test(name)) params.delete(name);
+  }
+  params.sort();
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}?${params}`;
 }
 
 function* flattenJson(data: unknown): Generator<Record<string, unknown>> {
@@ -305,21 +405,20 @@ function* flattenJson(data: unknown): Generator<Record<string, unknown>> {
 function toEmbeddedProduct(
   item: Record<string, unknown>,
   baseUrl: URL,
-): WebScraperProductPreview | undefined {
+): ProductDetails | undefined {
   const name = item.item_name ?? item.productName ?? item.name;
   if (typeof name !== "string" || name.trim().length === 0) return;
 
-  const priceCents = parsePriceCents(item.price ?? item.currentPrice);
-  if (priceCents === undefined) return;
-
-  const currency = item.currency ?? item.priceCurrency ?? "USD";
-  if (typeof currency !== "string" || currency.trim().length === 0) return;
+  const price = parseProductPrice(
+    item.price ?? item.currentPrice,
+    item.currency,
+    item.priceCurrency,
+  );
+  if (!price) return;
 
   return {
     name: decodeHtml(name).trim(),
-    priceCents,
-    currency: currency.toUpperCase(),
-    sourceUrl: "",
+    ...price,
     images: extractImages(
       item.image ?? item.imageUrl ?? item.productImage ?? item.thumbnailUrl,
       baseUrl,
@@ -335,79 +434,125 @@ function parseJson(value: string): unknown {
   }
 }
 
-function* flattenJsonLd(data: unknown): Generator<Record<string, unknown>> {
+function* flattenJsonLd(
+  data: unknown,
+  group?: Record<string, unknown>,
+): Generator<StructuredProduct> {
   if (Array.isArray(data)) {
-    for (const item of data) yield* flattenJsonLd(item);
+    for (const item of data) yield* flattenJsonLd(item, group);
     return;
   }
   if (!isRecord(data)) return;
 
-  yield data;
-  for (const value of Object.values(data)) {
-    yield* flattenJsonLd(value);
-  }
+  yield { item: data, group };
+  yield* flattenJsonLd(data["@graph"]);
+  yield* flattenJsonLd(data.mainEntity);
+  yield* flattenJsonLd(
+    data.hasVariant,
+    hasSchemaType(data, "ProductGroup") ? data : undefined,
+  );
+}
+
+function hasSchemaType(item: Record<string, unknown>, type: string): boolean {
+  const types = Array.isArray(item["@type"]) ? item["@type"] : [item["@type"]];
+  return types.includes(type);
 }
 
 function toProductPreview(
   item: Record<string, unknown>,
   baseUrl: URL,
-): WebScraperProductPreview | undefined {
-  const types = Array.isArray(item["@type"]) ? item["@type"] : [item["@type"]];
-  if (!types.includes("Product") || typeof item.name !== "string") return;
+): ProductDetails | undefined {
+  if (
+    !hasSchemaType(item, "Product") ||
+    typeof item.name !== "string" ||
+    !item.name.trim()
+  )
+    return;
 
   const offers = Array.isArray(item.offers) ? item.offers : [item.offers];
   for (const offer of offers) {
     if (!isRecord(offer)) continue;
     for (const candidate of flattenJson(offer)) {
-      const currency = candidate.priceCurrency ?? offer.priceCurrency;
-      if (typeof currency !== "string") continue;
-      const priceCents = parsePriceCents(
+      const price = parseProductPrice(
         candidate.price ?? candidate.lowPrice ?? candidate.highPrice,
+        candidate.priceCurrency,
+        offer.priceCurrency,
       );
-      if (priceCents === undefined) continue;
+      if (!price) continue;
 
       return {
         name: decodeHtml(item.name).trim(),
-        priceCents,
-        currency: currency.toUpperCase(),
-        sourceUrl: "",
+        ...price,
         images: extractImages(item.image, baseUrl),
       };
     }
   }
 }
 
-function parsePriceCents(value: unknown): number | undefined {
+function parseProductPrice(
+  value: unknown,
+  ...declaredCurrencies: unknown[]
+): ProductPrice | undefined {
   if (typeof value !== "string" && typeof value !== "number") return;
-  const normalized = String(value)
+  const match = String(value)
     .trim()
-    .replace(/[,\s]/g, "")
-    .replace(/^(?:[A-Z]{3})?\$?/, "")
-    .replace(/(?:[A-Z]{3})$/, "");
-  const match = normalized.match(/^(\d+)(?:\.(\d{1,2}))?$/);
+    .match(
+      /^(?:([a-z]{3})\s*)?(?:([a-z]{1,3})?\s*(\p{Sc})\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?:\s*([a-z]{3}))?$/iu,
+    );
   if (!match) return;
 
-  const dollars = Number(match[1]);
-  const cents = Number((match[2] ?? "").padEnd(2, "0"));
-  const total = dollars * 100 + cents;
-  return Number.isSafeInteger(total) ? total : undefined;
+  const [, leadingCode, qualifier, symbol, whole, fraction, trailingCode] =
+    match;
+  const priceCents =
+    Number(whole.replace(/,/g, "")) * 100 +
+    Number((fraction ?? "").padEnd(2, "0"));
+  if (!Number.isSafeInteger(priceCents)) return;
+
+  const codes = [leadingCode, trailingCode, ...declaredCurrencies]
+    .filter(
+      (code): code is string => typeof code === "string" && code.trim() !== "",
+    )
+    .map((code) => code.trim().toUpperCase());
+  const usDollarSign = qualifier?.toUpperCase() === "US" && symbol === "$";
+  if (
+    codes.some((code) => code !== "USD") ||
+    (symbol && symbol !== "$") ||
+    (qualifier && !usDollarSign)
+  ) {
+    return { priceCents, currency: "non-USD" };
+  }
+  return {
+    priceCents,
+    currency: codes.length > 0 || usDollarSign ? "USD" : undefined,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function findMetadataProduct(
-  html: string,
-): WebScraperProductPreview | undefined {
+function readPageMetadata(html: string): Map<string, string> {
   const metadata = new Map<string, string>();
-  for (const tag of html.matchAll(/<meta\b[^>]*>/gi)) {
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? html;
+  for (const tag of head.matchAll(/<meta\b[^>]*>/gi)) {
     const attributes = parseAttributes(tag[0]);
-    const key = attributes.property ?? attributes.name ?? attributes.itemprop;
+    const key = attributes.property ?? attributes.name;
     const value = attributes.content;
     if (key && value) metadata.set(key.toLowerCase(), decodeHtml(value));
   }
+  return metadata;
+}
 
+function hasUsLocale(html: string, metadata: Map<string, string>): boolean {
+  const htmlTag = html.match(/<html\b[^>]*>/i)?.[0] ?? "";
+  const locale = metadata.get("og:locale") ?? parseAttributes(htmlTag).lang;
+  return /^en[-_]us$/i.test(locale?.trim() ?? "");
+}
+
+function findMetadataProduct(
+  html: string,
+  metadata: Map<string, string>,
+): ProductDetails | undefined {
   const name =
     metadata.get("product:name") ??
     metadata.get("og:title") ??
@@ -420,50 +565,50 @@ function findMetadataProduct(
     metadata.get("og:price:amount") ??
     metadata.get("price") ??
     metadata.get("priceamount");
-  const currency =
-    metadata.get("product:price:currency") ??
-    metadata.get("og:price:currency") ??
-    metadata.get("pricecurrency") ??
-    metadata.get("currency") ??
-    "USD";
-
-  const priceCents = parsePriceCents(price);
-  if (!name?.trim() || priceCents === undefined || !currency.trim()) return;
+  const productPrice = parseProductPrice(
+    price,
+    metadata.get("product:price:currency"),
+    metadata.get("og:price:currency"),
+    metadata.get("pricecurrency"),
+    metadata.get("currency"),
+  );
+  if (!name?.trim() || !productPrice) return;
 
   return {
     name: name.trim(),
-    priceCents,
-    currency: currency.trim().toUpperCase(),
-    sourceUrl: "",
+    ...productPrice,
     images: [],
   };
 }
 
-function findMicrodataProduct(
-  html: string,
-): WebScraperProductPreview | undefined {
+function findMicrodataProduct(html: string): ProductDetails | undefined {
   const values = new Map<string, string>();
   const pattern =
-    /<([a-z][\w-]*)\b([^>]*\bitemprop\s*=\s*["']([^"']+)["'][^>]*)>([\s\S]*?)<\/\1>/gi;
+    /<meta\b[^>]*>|<([a-z][\w-]*)\b([^>]*\bitemprop\s*=\s*["'][^"']+["'][^>]*)>([\s\S]*?)<\/\1>/gi;
 
   for (const match of html.matchAll(pattern)) {
-    const attributes = parseAttributes(match[2]);
-    const value = attributes.content ?? attributes.value ?? stripTags(match[4]);
-    if (value.trim()) {
-      values.set(match[3].toLowerCase(), decodeHtml(value.trim()));
-    }
+    const attributes = parseAttributes(match[2] ?? match[0]);
+    const key = attributes.itemprop?.toLowerCase();
+    if (key !== "name" && key !== "price" && key !== "pricecurrency") continue;
+    const text =
+      attributes.content ?? attributes.value ?? stripTags(match[3] ?? "");
+    if (!text.trim()) continue;
+    const value = decodeHtml(text.trim());
+    const previous = values.get(key);
+    if (previous !== undefined && previous !== value) return;
+    values.set(key, value);
   }
 
   const name = values.get("name");
-  const priceCents = parsePriceCents(values.get("price"));
-  const currency = values.get("pricecurrency") ?? "USD";
-  if (!name || priceCents === undefined || !currency.trim()) return;
+  const price = parseProductPrice(
+    values.get("price"),
+    values.get("pricecurrency"),
+  );
+  if (!name || !price) return;
 
   return {
     name,
-    priceCents,
-    currency: currency.trim().toUpperCase(),
-    sourceUrl: "",
+    ...price,
     images: [],
   };
 }

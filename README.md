@@ -76,7 +76,7 @@ curl --request POST http://localhost:3001/product-previews \
   --data '{"url":"https://store.example/products/widget-123"}'
 ```
 
-The scraper checks product JSON-LD first, then embedded JSON, standard Open Graph/product meta tags, and common microdata-style meta tags. It responds with `name`, integer `priceCents`, ISO `currency`, and `sourceUrl`. It accepts ordinary price text such as `1299.99`, `$1,299.99`, and `1299.99 USD`.
+The scraper uses product data linked to the requested page and page-level product metadata. Embedded JSON must match the product URL or identifier. Each successful preview returns `name`, integer `priceCents`, `currency` set to `USD`, and `sourceUrl`. If the price does not specify a currency, the scraper requires a U.S. page locale.
 
 It also returns an `images` array containing generic HTTP(S) image URLs found in product JSON-LD, embedded product JSON, Open Graph, or Twitter metadata. Relative URLs are resolved against the product page; image bytes are not embedded or persisted. It only fetches public HTTPS URLs, follows up to five redirects after revalidating each destination, and rejects oversized/non-HTML responses. It does not execute JavaScript or bypass bot challenges. For example, the Summit Racing test link may return an Imperva “Pardon Our Interruption” page instead of the product page; the API reports that as `UNSUPPORTED_PAGE` rather than pretending the product is missing.
 

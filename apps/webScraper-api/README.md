@@ -1,6 +1,6 @@
 # QuickCop webScraper-api
 
-This NestJS API accepts a public product-page link and returns its name and listed price when the page exposes usable product metadata. It checks JSON-LD, embedded JSON, Open Graph/product meta tags, and HTML microdata such as `itemprop` values in that order.
+This NestJS API accepts a public U.S. product-page link and returns its name and USD price. It prefers JSON-LD linked to the requested page and page-level Open Graph, product meta tags, or microdata. Matching variants from the same product group can share a preview when their prices and currencies agree. Embedded JSON must match the page URL or a product identifier in the URL. A single JSON-LD product without a URL can serve as a fallback when it agrees with any declared page title.
 
 ## Run locally
 
@@ -52,7 +52,7 @@ Successful response:
 }
 ```
 
-`priceCents` is an integer, so `$150.00` is returned as `15000`; avoid converting it to a floating-point amount for storage.
+`priceCents` is an integer, so `$150.00` is returned as `15000`. Successful previews always return `"currency": "USD"`. The scraper checks currency fields and price text for explicit currency. For a price without a currency code or a U.S. dollar qualifier, it uses the U.S. page locale (`og:locale` or the HTML language). Non-USD prices and prices with insufficient currency information return HTTP 422 with `UNSUPPORTED_CURRENCY`.
 
 `images` contains zero or more validated HTTP(S) image URLs discovered from generic product metadata. The API returns URLs rather than embedding or downloading image bytes. Relative URLs are resolved against the submitted product URL, and duplicate or unsupported-protocol URLs are ignored.
 
@@ -67,7 +67,7 @@ Failure responses use this shape:
 }
 ```
 
-Possible error codes are `INVALID_URL`, `UNSAFE_URL`, `FETCH_FAILED`, `FETCH_TIMEOUT`, `UNSUPPORTED_PAGE`, and `PRODUCT_NOT_FOUND`.
+Possible error codes are `INVALID_URL`, `UNSAFE_URL`, `FETCH_FAILED`, `FETCH_TIMEOUT`, `UNSUPPORTED_PAGE`, `UNSUPPORTED_CURRENCY`, and `PRODUCT_NOT_FOUND`.
 
 ## Terminal demo
 

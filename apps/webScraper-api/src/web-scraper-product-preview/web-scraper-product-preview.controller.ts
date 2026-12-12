@@ -91,6 +91,12 @@ function productPreviewApiError(
         code,
         "This page is not a supported product page.",
       );
+    case "UNSUPPORTED_CURRENCY":
+      return apiError(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        code,
+        "Only USD prices are supported. Try the U.S. product link.",
+      );
   }
 }
 

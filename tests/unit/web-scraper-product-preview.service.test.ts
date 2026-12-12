@@ -137,6 +137,46 @@ describe("WebScraperProductPreviewService", () => {
     });
   });
 
+  it.each([
+    { price: 150, currency: "USD", agrees: true },
+    { price: 160, currency: "USD", agrees: false },
+    { price: 150, currency: "CAD", agrees: false },
+  ])(
+    "handles grouped sizes with a second offer of $price $currency",
+    async ({ price, currency, agrees }) => {
+      const productUrl = "https://store.example/products/jersey/BLUE-01";
+      const service = createService(async () =>
+        htmlResponse(`
+        <meta property="og:title" content="Football Jersey" />
+        <script type="application/ld+json">
+          [{"@type":"ProductGroup","name":"Football Jersey",
+            "url":"https://store.example/products/jersey",
+            "hasVariant":[
+              {"@type":"Product","@id":"${productUrl}#size-S","name":"Football Jersey - Size S",
+               "offers":{"url":"${productUrl}","price":150,"priceCurrency":"USD"}},
+              {"@type":"Product","@id":"${productUrl}#size-M","name":"Football Jersey - Size M",
+               "offers":{"url":"${productUrl}","price":${price},"priceCurrency":"${currency}"}}
+            ]}]
+        </script>
+      `),
+      );
+
+      const preview = service.preview(productUrl);
+      if (agrees) {
+        await expect(preview).resolves.toMatchObject({
+          name: "Football Jersey",
+          priceCents: 15000,
+          currency: "USD",
+          sourceUrl: productUrl,
+        });
+      } else {
+        await expect(preview).rejects.toMatchObject({
+          code: "PRODUCT_NOT_FOUND",
+        });
+      }
+    },
+  );
+
   it("reads embedded product data from a product page's JSON payload", async () => {
     const service = createService(async () =>
       htmlResponse(`
@@ -188,6 +228,156 @@ describe("WebScraperProductPreviewService", () => {
     });
   });
 
+  it("uses page metadata ahead of unrelated embedded and structured products", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <script type="application/ld+json">
+          {"@type":"Product","name":"Hat","url":"/products/hat",
+           "offers":{"price":15,"priceCurrency":"USD"}}
+        </script>
+        <script type="application/json">
+          [{"name":"Gloves","price":20,"currency":"USD"}]
+        </script>
+        <meta property="og:title" content="Jacket" />
+        <meta property="product:price:amount" content="75.00 USD" />
+      `),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/jacket"),
+    ).resolves.toMatchObject({
+      name: "Jacket",
+      priceCents: 7500,
+      currency: "USD",
+    });
+  });
+
+  it("selects the structured product linked to the requested page", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <script type="application/ld+json">
+          {"@graph":[
+            {"@type":"Product","name":"Hat","url":"/products/hat",
+             "offers":{"price":15,"priceCurrency":"USD"}},
+            {"@type":"Product","name":"Jacket","url":"/products/jacket",
+             "offers":{"price":75,"priceCurrency":"USD"}}
+          ]}
+        </script>
+      `),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/jacket"),
+    ).resolves.toMatchObject({ name: "Jacket", priceCents: 7500 });
+  });
+
+  it("rejects an embedded product that cannot be matched to the page", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <script type="application/json">[{"name":"Hat","price":15,"currency":"USD"}]</script>
+      `),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/jacket"),
+    ).rejects.toMatchObject({ code: "PRODUCT_NOT_FOUND" });
+  });
+
+  it("keeps product-identifying query parameters when matching a page URL", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <script type="application/json">
+          [{"url":"/product?product_id=1","name":"Hat","price":15,"currency":"USD"},
+           {"url":"/product?product_id=2","name":"Jacket","price":75,"currency":"USD"}]
+        </script>
+      `),
+    );
+
+    await expect(
+      service.preview(
+        "https://store.example/product?product_id=2&utm_source=test",
+      ),
+    ).resolves.toMatchObject({ name: "Jacket", priceCents: 7500 });
+  });
+
+  it("rejects an unlinked structured product with a conflicting page title", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <meta property="og:title" content="Jacket" />
+        <script type="application/ld+json">
+          {"@type":"Product","name":"Hat","offers":{"price":15,"priceCurrency":"USD"}}
+        </script>
+      `),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/jacket"),
+    ).rejects.toMatchObject({ code: "PRODUCT_NOT_FOUND" });
+  });
+
+  it.each([
+    '<meta property="og:title" content="Widget" /><meta property="product:price:amount" content="199.99 CAD" />',
+    '<script type="application/ld+json">{"@type":"Product","name":"Widget","offers":{"price":199.99,"priceCurrency":"CAD"}}</script>',
+    '<script type="application/json">{"url":"/products/widget","name":"Widget","price":"CAD 199.99","currency":"USD"}</script>',
+    '<h1 itemprop="name">Widget</h1><span itemprop="price">€199.99</span>',
+    '<meta property="og:title" content="Widget" /><meta property="product:price:amount" content="CA$199.99" />',
+  ])(
+    "rejects a stated non-USD price across metadata formats (%#)",
+    async (html) => {
+      const service = createService(async () => htmlResponse(html));
+
+      await expect(
+        service.preview("https://store.example/products/widget"),
+      ).rejects.toMatchObject({ code: "UNSUPPORTED_CURRENCY" });
+    },
+  );
+
+  it.each([
+    [
+      "<html lang='en-US'>",
+      "<meta property='og:title' content='Widget' /><meta property='product:price:amount' content='$19.99' />",
+    ],
+    [
+      "<html>",
+      "<meta property='og:locale' content='en_US' /><meta property='og:title' content='Widget' /><meta property='product:price:amount' content='19.99' />",
+    ],
+  ])(
+    "defaults an unspecified price to USD for a declared U.S. locale (%#)",
+    async (opening, metadata) => {
+      const service = createService(async () =>
+        htmlResponse(`${opening}${metadata}</html>`),
+      );
+
+      await expect(
+        service.preview("https://store.example/products/widget"),
+      ).resolves.toMatchObject({ priceCents: 1999, currency: "USD" });
+    },
+  );
+
+  it("accepts a U.S. dollar qualifier when the page has no locale", async () => {
+    const service = createService(async () =>
+      htmlResponse(
+        '<meta property="og:title" content="Widget" /><meta property="product:price:amount" content="US$19.99" />',
+      ),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/widget"),
+    ).resolves.toMatchObject({ priceCents: 1999, currency: "USD" });
+  });
+
+  it("rejects a bare dollar sign when the page does not declare a U.S. locale", async () => {
+    const service = createService(async () =>
+      htmlResponse(
+        '<meta property="og:title" content="Widget" /><meta property="product:price:amount" content="$19.99" />',
+      ),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/widget"),
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_CURRENCY" });
+  });
+
   it("reports a retailer challenge as an unsupported page", async () => {
     const service = createService(async () =>
       htmlResponse(`
@@ -233,7 +423,7 @@ describe("WebScraperProductPreviewService", () => {
             "@type": "Product",
             "name": "Specification Widget",
             "offers": {
-              "priceCurrency": "EUR",
+              "priceCurrency": "USD",
               "priceSpecification": {
                 "price": "39.95"
               }
@@ -248,7 +438,7 @@ describe("WebScraperProductPreviewService", () => {
     ).resolves.toMatchObject({
       name: "Specification Widget",
       priceCents: 3995,
-      currency: "EUR",
+      currency: "USD",
     });
   });
 

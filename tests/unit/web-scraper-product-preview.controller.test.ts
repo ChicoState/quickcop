@@ -52,6 +52,26 @@ describe("WebScraperProductPreviewController", () => {
       status: 422,
     });
   });
+
+  it("returns a 422 with instructions when the price is not confirmed as USD", async () => {
+    const controller = new WebScraperProductPreviewController({
+      preview: async () => {
+        throw new WebScraperProductPreviewError("UNSUPPORTED_CURRENCY");
+      },
+    });
+
+    await expect(
+      controller.create({ url: "https://store.example/product" }),
+    ).rejects.toMatchObject({
+      response: {
+        error: {
+          code: "UNSUPPORTED_CURRENCY",
+          message: "Only USD prices are supported. Try the U.S. product link.",
+        },
+      },
+      status: 422,
+    });
+  });
 });
 
 function fail(): never {
