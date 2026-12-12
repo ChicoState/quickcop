@@ -682,7 +682,6 @@ function isChallengePage(html: string): boolean {
 
 function decodeHtml(value: string): string {
   return value
-    .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
@@ -692,7 +691,8 @@ function decodeHtml(value: string): string {
     )
     .replace(/&#x([\da-f]+);/gi, (_, code: string) =>
       String.fromCodePoint(Number.parseInt(code, 16)),
-    );
+    )
+    .replace(/&amp;/gi, "&");
 }
 
 function isPublicIpAddress(address: string): boolean {

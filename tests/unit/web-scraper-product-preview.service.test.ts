@@ -228,6 +228,19 @@ describe("WebScraperProductPreviewService", () => {
     });
   });
 
+  it("preserves literal entity text in a product name after decoding", async () => {
+    const service = createService(async () =>
+      htmlResponse(`
+        <meta property="og:title" content="Widget &amp;quot; &amp;#169;" />
+        <meta property="product:price:amount" content="19.99 USD" />
+      `),
+    );
+
+    await expect(
+      service.preview("https://store.example/products/widget"),
+    ).resolves.toMatchObject({ name: "Widget &quot; &#169;" });
+  });
+
   it("uses page metadata ahead of unrelated embedded and structured products", async () => {
     const service = createService(async () =>
       htmlResponse(`
