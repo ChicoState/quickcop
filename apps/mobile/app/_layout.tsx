@@ -8,7 +8,7 @@ import { WatchedItemsProvider } from "../features/watched-items/WatchedItemsCont
 import { supabaseConfigError } from "../lib/supabase";
 
 function RootNavigator() {
-  const { authState, retrySessionRestore } = useAuth();
+  const { authState, logoutState, retrySessionRestore } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -18,12 +18,24 @@ function RootNavigator() {
     const inProtectedRoutes = segments[0] === "(protected)";
     const inPublicRoutes = segments[0] === "(public)";
 
+    if (logoutState === "pending") return;
+
+    if (logoutState === "succeeded" || logoutState === "failed") {
+      if (!inPublicRoutes) {
+        router.replace({
+          pathname: "/(public)",
+          params: logoutState === "failed" ? { logout: "failed" } : undefined,
+        });
+      }
+      return;
+    }
+
     if (authState.status === "authenticated" && !inProtectedRoutes) {
       router.replace("/(protected)/home");
     } else if (authState.status === "unauthenticated" && !inPublicRoutes) {
       router.replace("/(public)");
     }
-  }, [authState, router, segments]);
+  }, [authState, logoutState, router, segments]);
 
   if (authState.status === "loading") return null;
 

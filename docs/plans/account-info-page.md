@@ -41,7 +41,7 @@ The delivery preferences must never pause, remove, or otherwise change monitorin
 1. The signed-in shopper opens Account Info from the home experience.
 2. The app loads the authenticated shopper's profile and preferences, showing a loading and an error/retry state as appropriate.
 3. The shopper edits username, email, or the optional phone field and changes any of the four delivery toggles.
-4. The shopper saves. Inline validation remains visible, the save control prevents duplicate submission, and a success or safe error message is announced accessibly.
+4. Profile fields save when the shopper finishes editing and leaves the field. Each field shows validation and save feedback. Alert toggles save as soon as they change. The shared QuickCop menu provides navigation from Account Info.
 5. Future stock-monitoring code records a restock or price decrease event independently of these preferences. Delivery code sends only through the currently enabled, available matching channel(s). With all four toggles off, the event is still recorded and monitoring continues, but no push or email is sent.
 6. When push is enabled but unavailable, the app retains the choice and explains how to enable Android notifications; it must not silently switch the preference off.
 
@@ -68,9 +68,10 @@ interface UpdateAccountInfoInput {
 }
 ```
 
-- `GET /account` returns only the signed-in account's profile and notification preferences.
+- `GET /account` returns the signed-in account's profile, notification preferences, and their opaque `notificationPreferencesRevision`.
 - `PATCH /account/profile` validates and updates the signed-in account's username, display name, and phone fields.
-- `PATCH /account/notification-preferences` validates and updates the signed-in account's supported notification preference fields.
+- `PATCH /account/notification-preferences` validates and updates the signed-in account's supported notification preference fields. Autosave includes the revision from `GET /account` as `expectedRevision`. A stale revision returns `409` without applying the write. The revision changes on every write, including requests from older clients that omit `expectedRevision`.
+- Apply `20261102000000_version_notification_preferences.sql` before deploying the API that exposes revisions. Deploy that API before shipping the mobile autosave changes.
 - Email updates go directly through Supabase Auth, so a profile change and an email change are not atomic.
 - The request and response types are shared or generated from one typed contract used by the NestJS API, mobile client, and tests.
 - An unauthenticated request returns `401`; a request cannot name or modify another account. Invalid input returns the project's consistent `422` validation error shape.

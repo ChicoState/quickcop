@@ -12,16 +12,7 @@ export default function HomeRoute() {
       navigation={{ replace: (route) => router.replace(route as never) }}
       onAccountInfo={() => router.push("/(protected)/account")}
       onLogout={async () => {
-        let result = { ok: false };
-        try {
-          result = await logout();
-        } catch {
-          // Keep the local route transition recoverable if logout unexpectedly throws.
-        }
-        router.replace({
-          pathname: "/(public)",
-          params: result.ok ? undefined : { logout: "failed" },
-        });
+        await logout();
       }}
       onOpenNotifications={() => router.push("/(protected)/notifications")}
       onOpenWatchedItems={() => router.push("/(protected)/watched-items")}

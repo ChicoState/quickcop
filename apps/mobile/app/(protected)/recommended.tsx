@@ -1,17 +1,17 @@
 import { useRouter } from "expo-router";
 
 import { RecommendedProductsScreen } from "../../features/recommended-products/RecommendedProductsScreen";
-import { supabase } from "../../lib/supabase";
+import { useAuth } from "../../features/auth/AuthProvider";
 
 export default function RecommendedProductsRoute() {
   const router = useRouter();
+  const { logout } = useAuth();
 
   return (
     <RecommendedProductsScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
       onLogout={async () => {
-        if (supabase) await supabase.auth.signOut();
-        router.replace("/");
+        await logout();
       }}
     />
   );

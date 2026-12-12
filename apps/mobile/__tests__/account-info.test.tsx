@@ -1,8 +1,12 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { ScrollView } from "react-native";
 
 import { AccountSaveError } from "../features/api/accountClient";
 import { AccountInfoScreen } from "../features/account/AccountInfoScreen";
-import type { AccountInfo } from "../features/account/types";
+import type {
+  AccountInfo,
+  AccountProfileChanges,
+} from "../features/account/types";
 
 jest.mock("../features/api/accountClient", () => {
   class AccountSaveError extends Error {}
@@ -27,10 +31,43 @@ const account: AccountInfo = {
 };
 
 describe("AccountInfoScreen", () => {
+  it("scrolls to Alert preferences when opened from Notifications", async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    try {
+      const screen = await render(
+        <AccountInfoScreen
+          account={account}
+          onSave={jest.fn()}
+          onSavePreference={jest.fn()}
+          openAlertPreferences
+        />,
+      );
+      await fireEvent(
+        screen.getByRole("header", { name: "Alert preferences" }),
+        "layout",
+        {
+          nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 30 } },
+        },
+      );
+      await waitFor(() =>
+        expect(scrollTo).toHaveBeenCalledWith({ y: 400, animated: false }),
+      );
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
   it("saves editable account details and independent alert preferences", async () => {
-    const onSave = jest.fn<Promise<void>, [AccountInfo]>().mockResolvedValue();
+    const onSave = jest
+      .fn<Promise<void>, [AccountProfileChanges]>()
+      .mockResolvedValue();
+    const onSavePreference = jest.fn().mockResolvedValue(undefined);
     const screen = await render(
-      <AccountInfoScreen account={account} onSave={onSave} />,
+      <AccountInfoScreen
+        account={account}
+        onSave={onSave}
+        onSavePreference={onSavePreference}
+      />,
     );
 
     expect(screen.getByDisplayValue("quickcop_user")).toBeTruthy();
@@ -44,7 +81,7 @@ describe("AccountInfoScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Username"), "new_name");
     await fireEvent.changeText(
       screen.getByLabelText("Phone number (optional)"),
-      "555-0100",
+      "+14155550100",
     );
     await fireEvent(
       screen.getByLabelText("Restock push alerts"),
@@ -56,31 +93,37 @@ describe("AccountInfoScreen", () => {
       "valueChange",
       true,
     );
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
-
-    await waitFor(() => {
-      expect(onSave).toHaveBeenCalledWith({
-        ...account,
-        notificationPreferences: {
-          priceChange: { email: true, push: false },
-          restock: { email: false, push: true },
-        },
-        phone: "555-0100",
-        username: "new_name",
-      });
+    expect(onSavePreference.mock.calls).toEqual([
+      ["restock", "push", true],
+      ["priceChange", "email", true],
+    ]);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    await fireEvent(screen.getByLabelText("Username"), "blur");
+    const phone = screen.getByLabelText("Phone number (optional)");
+    await fireEvent(phone, "submitEditing", {
+      nativeEvent: { text: "+14155550100" },
     });
-
-    expect(await screen.findByText("Changes saved.")).toBeTruthy();
+    await fireEvent(phone, "blur");
+    expect(onSave.mock.calls).toEqual([
+      [{ username: "new_name" }],
+      [{ phone: "+14155550100" }],
+    ]);
   });
 
   it("requires a username and a valid email before saving", async () => {
     const screen = await render(
-      <AccountInfoScreen account={account} onSave={jest.fn()} />,
+      <AccountInfoScreen
+        account={account}
+        onSave={jest.fn()}
+        onSavePreference={jest.fn()}
+      />,
     );
 
     await fireEvent.changeText(screen.getByLabelText("Username"), " ");
     await fireEvent.changeText(screen.getByLabelText("Email"), "not-an-email");
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent(screen.getByLabelText("Username"), "blur");
+    await fireEvent(screen.getByLabelText("Email"), "blur");
 
     expect(screen.getByText("Enter a username.")).toBeTruthy();
     expect(screen.getByText("Enter a valid email address.")).toBeTruthy();
@@ -92,7 +135,11 @@ describe("AccountInfoScreen", () => {
       notificationPreferences: { priceChange: { email: true, push: true } },
     } as AccountInfo;
     const screen = await render(
-      <AccountInfoScreen account={incompleteAccount} onSave={jest.fn()} />,
+      <AccountInfoScreen
+        account={incompleteAccount}
+        onSave={jest.fn()}
+        onSavePreference={jest.fn()}
+      />,
     );
 
     expect(screen.getByLabelText("Restock push alerts").props.value).toBe(
@@ -105,13 +152,18 @@ describe("AccountInfoScreen", () => {
 
   it("shows the message from a failed save", async () => {
     const onSave = jest
-      .fn<Promise<void>, [AccountInfo]>()
+      .fn<Promise<void>, [AccountProfileChanges]>()
       .mockRejectedValue(new AccountSaveError("That username is taken."));
     const screen = await render(
-      <AccountInfoScreen account={account} onSave={onSave} />,
+      <AccountInfoScreen
+        account={account}
+        onSave={onSave}
+        onSavePreference={jest.fn()}
+      />,
     );
 
-    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent.changeText(screen.getByLabelText("Username"), "taken_name");
+    await fireEvent(screen.getByLabelText("Username"), "blur");
 
     expect(await screen.findByText("That username is taken.")).toBeTruthy();
   });

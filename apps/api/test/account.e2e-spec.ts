@@ -289,6 +289,31 @@ describe('account API', () => {
     expect(updated.body.restock.email).toBe(true);
   });
 
+  it('rejects a delayed preference write after a newer choice is saved', async () => {
+    const account = () =>
+      request(app.getHttpServer()).get('/account').set(auth(userB.token));
+    const patch = () =>
+      request(app.getHttpServer())
+        .patch('/account/notification-preferences')
+        .set(auth(userB.token));
+    const before = await account().expect(200);
+    const expectedRevision = before.body.notificationPreferencesRevision;
+    expect(typeof expectedRevision).toBe('string');
+
+    await patch()
+      .send({ expectedRevision, restock: { push: false } })
+      .expect(200);
+    await patch()
+      .send({ expectedRevision, restock: { push: true } })
+      .expect(409);
+
+    const after = await account().expect(200);
+    expect(after.body.notificationPreferences.restock.push).toBe(false);
+    expect(after.body.notificationPreferencesRevision).not.toBe(
+      expectedRevision,
+    );
+  });
+
   it('normalizes username and optional profile metadata during signup', async () => {
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const created = await createUserWithMetadata(
