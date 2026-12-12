@@ -10,8 +10,8 @@ export default function RecommendedProductsRoute() {
   return (
     <RecommendedProductsScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
-      onLogout={() => {
-        void logout();
+      onLogout={async () => {
+        await logout();
       }}
     />
   );

@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Alert } from "react-native";
 
 import { CreateAccountScreen } from "../features/auth/CreateAccountScreen";
 import { LoginScreen } from "../features/auth/LoginScreen";
@@ -188,6 +189,7 @@ describe("create account", () => {
 
 describe("logout", () => {
   it("calls the route logout handler from the home menu", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     const onLogout = jest.fn(() => undefined);
     const screen = await render(
       <HomeScreen onLogout={onLogout} onOpenNotifications={jest.fn()} />,
@@ -197,6 +199,11 @@ describe("logout", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
     await fireEvent.press(screen.getByRole("button", { name: "Log out" }));
 
+    expect(onLogout).not.toHaveBeenCalled();
+    alert.mock.lastCall?.[2]
+      ?.find(({ text }) => text === "Log out")
+      ?.onPress?.();
     await waitFor(() => expect(onLogout).toHaveBeenCalledTimes(1));
+    alert.mockRestore();
   });
 });

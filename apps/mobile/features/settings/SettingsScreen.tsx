@@ -1,5 +1,8 @@
+import { useRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+import { confirmLogout } from "../auth/confirmLogout";
 
 import {
   AuthenticatedHeader,
@@ -9,6 +12,7 @@ import {
 type SettingsScreenProps = {
   navigation?: AuthenticatedNavigation;
   onAccountInfo: () => void;
+  onNotifications: () => void;
   onLogout: () => void | Promise<void>;
   logoutPending?: boolean;
 };
@@ -16,9 +20,11 @@ type SettingsScreenProps = {
 export function SettingsScreen({
   navigation,
   onAccountInfo,
+  onNotifications,
   onLogout,
   logoutPending = false,
 }: SettingsScreenProps) {
+  const logoutTrigger = useRef<View>(null);
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -41,7 +47,18 @@ export function SettingsScreen({
           >
             <Text style={styles.rowTitle}>Account info</Text>
             <Text style={styles.rowDescription}>
-              Username, email, phone, and alert delivery.
+              Username, email, and phone.
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            onPress={onNotifications}
+            style={styles.row}
+          >
+            <Text style={styles.rowTitle}>Notifications</Text>
+            <Text style={styles.rowDescription}>
+              Choose how you receive restock and price-change alerts.
             </Text>
           </Pressable>
         </View>
@@ -51,17 +68,17 @@ export function SettingsScreen({
             Session
           </Text>
           <Pressable
+            ref={logoutTrigger}
             accessibilityLabel="Log out"
             accessibilityRole="button"
             accessibilityState={{ disabled: logoutPending }}
             disabled={logoutPending}
-            onPress={onLogout}
+            onPress={() => confirmLogout(onLogout, () => logoutTrigger.current)}
             style={[styles.row, logoutPending && styles.disabledRow]}
           >
             <Text style={styles.logoutTitle}>
               {logoutPending ? "Logging out..." : "Log out"}
             </Text>
-            <Text style={styles.rowDescription}>Sign out of this device.</Text>
           </Pressable>
         </View>
       </ScrollView>

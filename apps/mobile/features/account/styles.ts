@@ -17,7 +17,6 @@ export const accountStyles = StyleSheet.create({
     marginTop: 8,
     minHeight: 52,
   },
-  buttonDisabled: { opacity: 0.55 },
   buttonText: { color: "#000000", fontSize: 16, fontWeight: "700" },
   content: { flexGrow: 1, paddingHorizontal: 28, paddingVertical: 32 },
   helper: { color: "#BDBDBD", fontSize: 13, lineHeight: 18, marginBottom: 12 },

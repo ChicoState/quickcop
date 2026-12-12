@@ -49,3 +49,7 @@ export type AccountInfo = {
   username: string;
   verifiedEmail: string;
 };
+
+export type AccountProfileChanges = Partial<
+  Pick<AccountInfo, "email" | "phone" | "username">
+>;

@@ -14,6 +14,7 @@ type ProfileRow = {
 };
 
 type PreferencesRow = {
+  revision: string;
   restock_push: boolean;
   restock_email: boolean;
   price_change_push: boolean;
@@ -22,7 +23,7 @@ type PreferencesRow = {
 
 const PROFILE_COLUMNS = 'username, display_name, phone';
 const PREFERENCE_COLUMNS =
-  'restock_push, restock_email, price_change_push, price_change_email';
+  'restock_push, restock_email, price_change_push, price_change_email, revision';
 
 const toProfile = (row: ProfileRow) => ({
   username: row.username,
@@ -65,9 +66,11 @@ export class AccountService {
     if (profile.error || prefs.error) throw new InternalServerErrorException();
     if (!profile.data || !prefs.data) throw new NotFoundException();
 
+    const preferences = prefs.data as PreferencesRow;
     return {
       profile: toProfile(profile.data as ProfileRow),
-      notificationPreferences: toPrefs(prefs.data as PreferencesRow),
+      notificationPreferences: toPrefs(preferences),
+      notificationPreferencesRevision: preferences.revision,
     };
   }
 
@@ -134,14 +137,21 @@ export class AccountService {
       return toPrefs(data as PreferencesRow);
     }
 
-    const { data, error } = await this.db
+    let update = this.db
       .from('notification_preferences')
       .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq('user_id', userId)
+      .eq('user_id', userId);
+    if (dto.expectedRevision !== undefined) {
+      update = update.eq('revision', dto.expectedRevision);
+    }
+    const { data, error } = await update
       .select(PREFERENCE_COLUMNS)
       .maybeSingle();
 
     if (error) throw new InternalServerErrorException();
+    if (!data && dto.expectedRevision !== undefined) {
+      throw new ConflictException('Notification preferences changed.');
+    }
     if (!data) throw new NotFoundException();
     return toPrefs(data as PreferencesRow);
   }

@@ -11,8 +11,8 @@ export default function HomeRoute() {
     <HomeScreen
       navigation={{ replace: (route) => router.replace(route as never) }}
       onAccountInfo={() => router.push("/(protected)/account")}
-      onLogout={() => {
-        void logout();
+      onLogout={async () => {
+        await logout();
       }}
       onOpenNotifications={() => router.push("/(protected)/notifications")}
       onOpenWatchedItems={() => router.push("/(protected)/watched-items")}
