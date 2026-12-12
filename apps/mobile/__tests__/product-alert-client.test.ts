@@ -135,26 +135,24 @@ it("loads an authenticated saved-alert page using its cursor", async () => {
     data: { session: { access_token: "token" } },
   });
   process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
-  global.fetch = jest
-    .fn()
-    .mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        items: [
-          {
-            id: "b",
-            product_id: "p",
-            alert_type: "price_drop",
-            enabled: true,
-            threshold_percent: 20,
-            baseline_minor: 10000,
-            channels: ["push"],
-            products: { name: "Shoes" },
-          },
-        ],
-        nextCursor: null,
-      }),
-    });
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      items: [
+        {
+          id: "b",
+          product_id: "p",
+          alert_type: "price_drop",
+          enabled: true,
+          threshold_percent: 20,
+          baseline_minor: 10000,
+          channels: ["push"],
+          products: { name: "Shoes" },
+        },
+      ],
+      nextCursor: null,
+    }),
+  });
   const {
     loadProductAlertsPage,
   } = require("../features/api/productAlertClient");

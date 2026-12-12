@@ -182,10 +182,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [retryCount]);
 
   useEffect(() => {
-    if (authState.status !== "authenticated" || process.env.EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED !== "true") return;
+    if (
+      authState.status !== "authenticated" ||
+      process.env.EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED !== "true"
+    )
+      return;
     void enablePush(false);
     try {
-      const { subscribeToPushTokenChanges } = require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
+      const { subscribeToPushTokenChanges } =
+        require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
       return subscribeToPushTokenChanges(authState.session.access_token);
     } catch {
       return;

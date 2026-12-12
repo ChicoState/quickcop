@@ -20,12 +20,10 @@ const context = {
 };
 describe('push queue adapter', () => {
   it('loads a verified send-time message from the fenced device payload', async () => {
-    const rpc = jest
-      .fn()
-      .mockResolvedValue({
-        data: { token: 'ExpoPushToken[test]', product_name: 'Shoes', context },
-        error: null,
-      });
+    const rpc = jest.fn().mockResolvedValue({
+      data: { token: 'ExpoPushToken[test]', product_name: 'Shoes', context },
+      error: null,
+    });
     const q = new PushQueueAdapter(
       { admin: { rpc } } as never,
       (now) => now,

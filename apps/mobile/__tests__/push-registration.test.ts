@@ -135,12 +135,21 @@ describe("push registration", () => {
 
   it("uses the native token from refresh events without requesting another native token", async () => {
     const remove = jest.fn();
-    let listener: (token: { type: 'android'; data: string }) => void = () => undefined;
-    (Notifications.addPushTokenListener as jest.Mock).mockImplementation((callback) => { listener = callback; return { remove }; });
+    let listener: (token: { type: "android"; data: string }) => void = () =>
+      undefined;
+    (Notifications.addPushTokenListener as jest.Mock).mockImplementation(
+      (callback) => {
+        listener = callback;
+        return { remove };
+      },
+    );
     const unsubscribe = subscribeToPushTokenChanges("session");
-    listener({ type: 'android', data: 'native-token' });
+    listener({ type: "android", data: "native-token" });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'project', devicePushToken: { type: 'android', data: 'native-token' } });
+    expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({
+      projectId: "project",
+      devicePushToken: { type: "android", data: "native-token" },
+    });
     unsubscribe();
     expect(remove).toHaveBeenCalled();
   });

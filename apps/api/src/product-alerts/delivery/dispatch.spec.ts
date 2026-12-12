@@ -135,26 +135,22 @@ describe('dispatchBatch', () => {
   });
   it('defers until quiet hours end without consuming a retry', async () => {
     const queue: DeliveryQueue = {
-      claim: jest
-        .fn()
-        .mockResolvedValue([
-          {
-            id: 1,
-            eventId: 1,
-            channel: 'email',
-            leaseToken: 'a',
-            attemptCount: 9,
-            retryCount: 0,
-          },
-        ]),
+      claim: jest.fn().mockResolvedValue([
+        {
+          id: 1,
+          eventId: 1,
+          channel: 'email',
+          leaseToken: 'a',
+          attemptCount: 9,
+          retryCount: 0,
+        },
+      ]),
       finish: jest.fn().mockResolvedValue(true),
     };
-    const handler: DeliveryHandler = jest
-      .fn()
-      .mockResolvedValue({
-        kind: 'defer',
-        until: new Date('2026-01-01T09:00:00Z'),
-      });
+    const handler: DeliveryHandler = jest.fn().mockResolvedValue({
+      kind: 'defer',
+      until: new Date('2026-01-01T09:00:00Z'),
+    });
     await dispatchBatch(queue, handler, new Date('2026-01-01T00:00:00Z'));
     expect(queue.finish).toHaveBeenCalledWith(1, 'a', {
       status: 'queued',

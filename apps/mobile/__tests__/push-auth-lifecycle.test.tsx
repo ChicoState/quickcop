@@ -19,12 +19,10 @@ jest.mock("../lib/supabase", () => ({
       onAuthStateChange: () => ({
         data: { subscription: { unsubscribe: jest.fn() } },
       }),
-      getSession: jest
-        .fn()
-        .mockResolvedValue({
-          data: { session: { access_token: "session-token" } },
-          error: null,
-        }),
+      getSession: jest.fn().mockResolvedValue({
+        data: { session: { access_token: "session-token" } },
+        error: null,
+      }),
     },
   },
 }));

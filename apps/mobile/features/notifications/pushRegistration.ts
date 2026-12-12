@@ -49,8 +49,12 @@ export async function registerPushDevice(
       Constants.expoConfig?.extra?.eas?.projectId ??
       Constants.easConfig?.projectId;
     if (typeof projectId !== "string" || !projectId) return "error";
-    const token = (await Notifications.getExpoPushTokenAsync({ projectId, ...(devicePushToken ? { devicePushToken } : {}) }))
-      .data;
+    const token = (
+      await Notifications.getExpoPushTokenAsync({
+        projectId,
+        ...(devicePushToken ? { devicePushToken } : {}),
+      })
+    ).data;
     const deviceId = await getDeviceId();
     if (epoch !== registrationEpoch) return "error";
     const controller = new AbortController();

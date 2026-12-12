@@ -31,12 +31,10 @@ describe('receipt queue adapter', () => {
     });
   });
   it('does not leak malformed or provider error data', async () => {
-    const rpc = jest
-      .fn()
-      .mockResolvedValue({
-        data: [{ id: 4, provider_message_id: 'private' }],
-        error: null,
-      });
+    const rpc = jest.fn().mockResolvedValue({
+      data: [{ id: 4, provider_message_id: 'private' }],
+      error: null,
+    });
     const queue = new ReceiptQueueAdapter({ admin: { rpc } } as never);
     await expect(queue.claim()).rejects.toThrow('Invalid receipt claim');
   });
