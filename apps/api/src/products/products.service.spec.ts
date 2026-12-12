@@ -1,6 +1,30 @@
 import { ProductsService } from './products.service';
 
 describe('ProductsService', () => {
+  it('reports an unknown stock status when the retailer request fails', async () => {
+    const from = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        order: jest.fn().mockResolvedValue({
+          data: [
+            {
+              slug: 'poster',
+              id: 'catalog-id',
+              name: 'Poster',
+              store: 'Shop',
+              shopify_url: 'https://example.com/product.js',
+            },
+          ],
+          error: null,
+        }),
+      }),
+    });
+    const service = new ProductsService({ admin: { from } } as never);
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('unavailable'));
+    await expect(service.listWithStock()).resolves.toEqual([
+      expect.objectContaining({ stockStatus: 'unknown', price: '' }),
+    ]);
+  });
+
   it('preserves Shopify decimal-string prices', async () => {
     const from = jest.fn().mockReturnValue({
       select: jest.fn().mockReturnValue({
@@ -8,6 +32,7 @@ describe('ProductsService', () => {
           data: [
             {
               slug: 'poster',
+              id: 'catalog-id',
               name: 'Poster',
               store: 'Shop of Magic',
               shopify_url: 'https://example.com/product.js',
@@ -31,7 +56,12 @@ describe('ProductsService', () => {
     );
 
     await expect(service.listWithStock()).resolves.toEqual([
-      expect.objectContaining({ price: '$29.99' }),
+      expect.objectContaining({
+        id: 'poster',
+        catalogId: 'catalog-id',
+        price: '$29.99',
+        stockStatus: 'in_stock',
+      }),
     ]);
 
     fetchMock.mockRestore();
@@ -67,7 +97,11 @@ describe('ProductsService', () => {
     );
 
     await expect(service.listWithStock()).resolves.toEqual([
-      expect.objectContaining({ available: false, price: '$29.99' }),
+      expect.objectContaining({
+        available: false,
+        price: '$29.99',
+        stockStatus: 'out_of_stock',
+      }),
     ]);
 
     fetchMock.mockRestore();

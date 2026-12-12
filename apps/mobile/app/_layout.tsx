@@ -1,15 +1,41 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 
 import { ConfigurationErrorScreen } from "../features/auth/ConfigurationErrorScreen";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
 import { supabaseConfigError } from "../lib/supabase";
 
+if (Platform.OS === "android") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
+}
+
 function RootNavigator() {
   const { authState, logoutState, retrySessionRestore } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const response = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    if (
+      !response ||
+      authState.status !== "authenticated" ||
+      logoutState !== "idle" ||
+      segments[0] !== "(protected)"
+    )
+      return;
+    Notifications.clearLastNotificationResponse();
+    router.push("/(protected)/notifications");
+  }, [response, authState.status, logoutState, segments, router]);
 
   useEffect(() => {
     if (authState.status === "loading" || authState.status === "error") return;

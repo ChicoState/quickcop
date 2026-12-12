@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { createClient } from '@supabase/supabase-js';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 
@@ -87,6 +88,51 @@ describe('account API', () => {
   }, 60_000);
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  it('keeps push device registration authenticated and scoped to the owner', async () => {
+    const deviceId = randomUUID();
+    const endpoint = `/product-alerts/push-devices/${deviceId}`;
+    const pushToken = `ExpoPushToken[${randomUUID()}]`;
+    await request(app.getHttpServer())
+      .put(endpoint)
+      .send({ token: pushToken })
+      .expect(401);
+    await request(app.getHttpServer())
+      .put(endpoint)
+      .set(auth(userA.token))
+      .send({ token: 'bad' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put(endpoint)
+      .set(auth(userA.token))
+      .send({ token: pushToken })
+      .expect(204);
+    await request(app.getHttpServer())
+      .put(`/product-alerts/push-devices/${randomUUID()}`)
+      .set(auth(userB.token))
+      .send({ token: pushToken })
+      .expect(409);
+    await request(app.getHttpServer())
+      .delete(endpoint)
+      .set(auth(userB.token))
+      .expect(204);
+    const { data, error } = await admin
+      .from('alert_push_devices')
+      .select('user_id')
+      .eq('device_id', deviceId)
+      .single();
+    expect(error).toBeNull();
+    expect(data?.user_id).toBe(userA.id);
+    await request(app.getHttpServer())
+      .delete(endpoint)
+      .set(auth(userA.token))
+      .expect(204);
+    await request(app.getHttpServer())
+      .put(endpoint)
+      .set(auth(userA.token))
+      .send({ token: pushToken })
+      .expect(409);
+  });
 
   it('rejects a request with no token', async () => {
     await request(app.getHttpServer()).get('/account').expect(401);
@@ -380,6 +426,201 @@ describe('account API', () => {
       .set(auth(userA.token))
       .send({ restock: { sms: true } })
       .expect(400);
+  });
+
+  it('creates a price alert for the signed-in user and isolates it from another user', async () => {
+    const oldFlag = process.env.PRODUCT_ALERTS_ENABLED;
+    process.env.PRODUCT_ALERTS_ENABLED = 'true';
+    try {
+      const { data: product, error } = await admin
+        .from('products')
+        .select('id')
+        .limit(1)
+        .single();
+      expect(error).toBeNull();
+      const payload = {
+        productId: product!.id,
+        thresholdPercent: 20,
+        channels: ['push'],
+      };
+      await request(app.getHttpServer())
+        .post('/product-alerts/price')
+        .send(payload)
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/product-alerts/price')
+        .set(auth(userA.token))
+        .send({ ...payload, userId: userB.id })
+        .expect(400);
+      const result = await request(app.getHttpServer())
+        .post('/product-alerts/price')
+        .set(auth(userA.token))
+        .send(payload)
+        .expect(201);
+      expect(result.body.user_id).toBe(userA.id);
+      const { data: otherUserRows, error: readError } =
+        await userDatabaseClient(userB.token)
+          .from('product_alerts')
+          .select('id')
+          .eq('id', result.body.id);
+      expect(readError).toBeNull();
+      expect(otherUserRows).toEqual([]);
+      const otherList = await request(app.getHttpServer())
+        .get('/product-alerts')
+        .set(auth(userB.token))
+        .expect(200);
+      expect(
+        otherList.body.some(
+          (alert: { id: string }) => alert.id === result.body.id,
+        ),
+      ).toBe(false);
+      await request(app.getHttpServer())
+        .delete(`/product-alerts/${result.body.id}`)
+        .set(auth(userB.token))
+        .expect(404);
+      await request(app.getHttpServer())
+        .delete(`/product-alerts/${result.body.id}`)
+        .set(auth(userA.token))
+        .expect(204);
+    } finally {
+      if (oldFlag === undefined) delete process.env.PRODUCT_ALERTS_ENABLED;
+      else process.env.PRODUCT_ALERTS_ENABLED = oldFlag;
+    }
+  });
+
+  it('requires restock confirmation and keeps the alert owned by the signed-in user', async () => {
+    const oldFlag = process.env.PRODUCT_ALERTS_ENABLED;
+    process.env.PRODUCT_ALERTS_ENABLED = 'true';
+    const productId = randomUUID();
+    const storeId = randomUUID();
+    const offerId = randomUUID();
+    try {
+      const product = await admin.from('products').insert({
+        id: productId,
+        slug: `test-${productId}`,
+        name: 'Test product',
+        store: 'Test store',
+        shopify_url: 'https://example.com/product.js',
+      });
+      expect(product.error).toBeNull();
+      const store = await admin
+        .from('alert_stores')
+        .insert({ id: storeId, name: `Test ${storeId}` });
+      expect(store.error).toBeNull();
+      const offer = await admin.from('alert_store_offers').insert({
+        id: offerId,
+        product_id: productId,
+        store_id: storeId,
+        source_variant_id: '1',
+        source_url: 'https://example.com/product.js',
+      });
+      expect(offer.error).toBeNull();
+      const blacklist = await admin
+        .from('alert_store_blacklist')
+        .insert({ user_id: userB.id, store_id: storeId });
+      expect(blacklist.error).toBeNull();
+      const choices = await request(app.getHttpServer())
+        .get(`/product-alerts/${productId}/stores`)
+        .set(auth(userA.token))
+        .expect(200);
+      expect(choices.body).toEqual([expect.objectContaining({ id: storeId })]);
+      const blacklistedChoices = await request(app.getHttpServer())
+        .get(`/product-alerts/${productId}/stores`)
+        .set(auth(userB.token))
+        .expect(200);
+      expect(blacklistedChoices.body).toEqual([]);
+      const observation = await admin.from('alert_observations').insert({
+        offer_id: offerId,
+        source_event_id: randomUUID(),
+        observed_at: new Date(Date.now() - 1000).toISOString(),
+        stock_status: 'in_stock',
+      });
+      expect(observation.error).toBeNull();
+      const payload = {
+        productId,
+        storeIds: [storeId],
+        channels: ['push'],
+        confirmInStock: false,
+      };
+      await request(app.getHttpServer())
+        .post('/product-alerts/restock')
+        .send(payload)
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/product-alerts/restock')
+        .set(auth(userA.token))
+        .send(payload)
+        .expect(409);
+      const created = await request(app.getHttpServer())
+        .post('/product-alerts/restock')
+        .set(auth(userA.token))
+        .send({ ...payload, confirmInStock: true })
+        .expect(201);
+      expect(created.body.user_id).toBe(userA.id);
+      await request(app.getHttpServer())
+        .delete(`/product-alerts/${created.body.id}`)
+        .set(auth(userB.token))
+        .expect(404);
+      await request(app.getHttpServer())
+        .delete(`/product-alerts/${created.body.id}`)
+        .set(auth(userA.token))
+        .expect(204);
+    } finally {
+      await admin.from('products').delete().eq('id', productId);
+      await admin.from('alert_stores').delete().eq('id', storeId);
+      if (oldFlag === undefined) delete process.env.PRODUCT_ALERTS_ENABLED;
+      else process.env.PRODUCT_ALERTS_ENABLED = oldFlag;
+    }
+  });
+
+  it('stores channel-specific quiet hours without changing another user', async () => {
+    const settings = {
+      timeZone: 'America/Los_Angeles',
+      pushStartMinute: 1320,
+      pushEndMinute: 420,
+      emailStartMinute: null,
+      emailEndMinute: null,
+      smsStartMinute: 1260,
+      smsEndMinute: 480,
+    };
+    await request(app.getHttpServer())
+      .put('/product-alerts/preferences/quiet-hours')
+      .send(settings)
+      .expect(401);
+    await request(app.getHttpServer())
+      .put('/product-alerts/preferences/quiet-hours')
+      .set(auth(userA.token))
+      .send({ ...settings, userId: userB.id })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put('/product-alerts/preferences/quiet-hours')
+      .set(auth(userA.token))
+      .send({ ...settings, timeZone: 'Invalid/Zone' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put('/product-alerts/preferences/quiet-hours')
+      .set(auth(userA.token))
+      .send({ ...settings, pushEndMinute: null })
+      .expect(400);
+    const updated = await request(app.getHttpServer())
+      .put('/product-alerts/preferences/quiet-hours')
+      .set(auth(userA.token))
+      .send(settings)
+      .expect(200);
+    expect(updated.body).toEqual(settings);
+    const other = await request(app.getHttpServer())
+      .get('/product-alerts/preferences/quiet-hours')
+      .set(auth(userB.token))
+      .expect(200);
+    expect(other.body).toEqual({
+      timeZone: 'UTC',
+      pushStartMinute: null,
+      pushEndMinute: null,
+      emailStartMinute: null,
+      emailEndMinute: null,
+      smsStartMinute: null,
+      smsEndMinute: null,
+    });
   });
 
   it('persists updates after the app restarts', async () => {

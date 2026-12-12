@@ -16,12 +16,16 @@ export type PriceAlert = NotificationAlert;
 type NotificationsScreenProps = {
   alerts: PriceAlert[];
   onManageDeliveryPreferences: () => void;
+  onManageQuietHours?: () => void;
+  onManageSavedAlerts?: () => void;
   onToggleAlert: (id: string, enabled: boolean) => Promise<void>;
 };
 
 export function NotificationsScreen({
   alerts,
   onManageDeliveryPreferences,
+  onManageQuietHours,
+  onManageSavedAlerts,
   onToggleAlert,
 }: NotificationsScreenProps) {
   const [priceAlerts, setPriceAlerts] = useState(alerts);
@@ -119,6 +123,32 @@ export function NotificationsScreen({
             Choose how you receive price-change and restock alerts.
           </Text>
         </Pressable>
+        {onManageSavedAlerts ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage saved alerts"
+            onPress={onManageSavedAlerts}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Saved alerts</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              View and delete your product alerts.
+            </Text>
+          </Pressable>
+        ) : null}
+        {onManageQuietHours ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage quiet hours"
+            onPress={onManageQuietHours}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Quiet hours</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              Choose quiet hours separately for each channel.
+            </Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

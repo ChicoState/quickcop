@@ -4,11 +4,13 @@ import { withTimeout } from "../auth/authService";
 import type { FailureKind, Result } from "./accountClient";
 
 export type Product = {
+  catalogId?: string;
   id: string;
   name: string;
   store: string;
   price: string;
   available: boolean;
+  stockStatus?: "in_stock" | "out_of_stock" | "unknown";
   imageUrl: string | null;
   checkedAt: string;
 };

@@ -123,6 +123,7 @@ export function HomeScreen({
                   <ProductCard
                     key={product.id}
                     available={product.available}
+                    stockStatus={product.stockStatus}
                     layout="grid"
                     localImage={POKEMON_POSTER_IMAGE}
                     name={product.name}
