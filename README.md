@@ -8,10 +8,11 @@ Android-first stock tracking and partner-retailer checkout is planned here. The 
 - `package.json`, `tsconfig.json`, `eslint.config.mjs`, Jest and Stryker configuration — shared TypeScript quality harness.
 - `compose.yaml`, `docker/` — local PostgreSQL and future API image configuration.
 - `scripts/smoke-postgres.sh` — disposable PostgreSQL readiness/`SELECT 1` smoke test.
-- `tests/` — empty unit and integration test locations for future application tests.
+- `tests/` — unit and integration test locations, including product-preview tests.
 - `.github/workflows/` — pull-request checks and guarded release prerequisite workflow.
 - `.agents/skills/` — project-supplied agent guidance.
 - `apps/mobile` — Expo/React Native Android foundation with local-only login and account-creation UI.
+- `apps/webScraper-api` — NestJS product-preview API.
 - `apps/api` — initial NestJS/Supabase account boundary and tests; application behavior is incomplete.
 
 ## Getting Started
@@ -58,6 +59,26 @@ Android-first stock tracking and partner-retailer checkout is planned here. The 
 ## Mobile app
 
 The initial Android UI is in `apps/mobile`. It does not authenticate or persist data yet. With Node.js 22.14.0, an Android SDK/emulator, and its locked dependencies installed, run `cd apps/mobile && npm run android:run` to compile and launch the debug app. Run `npm run android` instead when using Expo Go on a running emulator, and `npm test -- --runInBand` for component tests.
+
+## Product-preview API
+
+Start the local API with:
+
+```bash
+npm run webscraper:start
+```
+
+It listens on port `3001` by default and accepts a product page URL:
+
+```bash
+curl --request POST http://localhost:3001/product-previews \
+  --header 'content-type: application/json' \
+  --data '{"url":"https://store.example/products/widget-123"}'
+```
+
+The scraper uses product data linked to the requested page and page-level product metadata. Embedded JSON must match the product URL or identifier. Each successful preview returns `name`, integer `priceCents`, `currency` set to `USD`, and `sourceUrl`. If the price does not specify a currency, the scraper requires a U.S. page locale.
+
+It also returns an `images` array containing generic HTTP(S) image URLs found in product JSON-LD, embedded product JSON, Open Graph, or Twitter metadata. Relative URLs are resolved against the product page; image bytes are not embedded or persisted. It only fetches public HTTPS URLs, follows up to five redirects after revalidating each destination, and rejects oversized/non-HTML responses. It does not execute JavaScript or bypass bot challenges. For example, the Summit Racing test link may return an Imperva “Pardon Our Interruption” page instead of the product page; the API reports that as `UNSUPPORTED_PAGE` rather than pretending the product is missing.
 
 ## Docker and deployment boundary
 

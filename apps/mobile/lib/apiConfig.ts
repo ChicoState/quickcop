@@ -1,3 +1,6 @@
+import { isDevice } from "expo-device";
+import { Platform } from "react-native";
+
 export class ApiConfigurationError extends Error {
   constructor(message: string) {
     super(message);
@@ -5,39 +8,65 @@ export class ApiConfigurationError extends Error {
   }
 }
 
-function isDevelopmentBuild(environment: Record<string, string | undefined>) {
-  return (
-    environment.NODE_ENV === "development" || environment.NODE_ENV === "test"
-  );
-}
-
 export function readApiUrl(
   environment: Record<string, string | undefined> = process.env,
 ): string {
-  const rawUrl = environment.EXPO_PUBLIC_API_URL?.trim();
+  return readServiceUrl("EXPO_PUBLIC_API_URL", environment);
+}
+
+export function readWebScraperUrl(
+  environment: Record<string, string | undefined> = {
+    NODE_ENV: process.env.NODE_ENV,
+    EXPO_PUBLIC_WEB_SCRAPER_URL: process.env.EXPO_PUBLIC_WEB_SCRAPER_URL,
+  },
+): string {
+  const url = readServiceUrl("EXPO_PUBLIC_WEB_SCRAPER_URL", environment);
+  if (
+    environment.NODE_ENV === "development" &&
+    Platform.OS === "android" &&
+    !isDevice
+  ) {
+    // The Android Studio emulator exposes the host loopback at 10.0.2.2.
+    return url.replace(
+      /^http:\/\/(?:localhost|127\.0\.0\.1)(?=[:/?#]|$)/i,
+      "http://10.0.2.2",
+    );
+  }
+  return url;
+}
+
+function readServiceUrl(
+  variable: string,
+  environment: Record<string, string | undefined>,
+): string {
+  const rawUrl = environment[variable]?.trim();
   if (!rawUrl) {
-    throw new ApiConfigurationError("Missing EXPO_PUBLIC_API_URL.");
+    throw new ApiConfigurationError(`Missing ${variable}.`);
   }
 
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(rawUrl);
   } catch {
-    throw new ApiConfigurationError("EXPO_PUBLIC_API_URL must be a valid URL.");
+    throw new ApiConfigurationError(`${variable} must be a valid URL.`);
   }
 
   const localDevelopmentUrl =
-    isDevelopmentBuild(environment) &&
+    (environment.NODE_ENV === "development" ||
+      environment.NODE_ENV === "test") &&
     ["localhost", "127.0.0.1", "10.0.2.2"].includes(parsedUrl.hostname);
-  if (parsedUrl.protocol !== "https:" && !localDevelopmentUrl) {
+  if (
+    parsedUrl.protocol !== "https:" &&
+    !(parsedUrl.protocol === "http:" && localDevelopmentUrl)
+  ) {
     throw new ApiConfigurationError(
-      "EXPO_PUBLIC_API_URL must use HTTPS outside local development.",
+      `${variable} must use HTTPS outside local development.`,
     );
   }
 
   if (parsedUrl.username || parsedUrl.password) {
     throw new ApiConfigurationError(
-      "EXPO_PUBLIC_API_URL must not contain credentials.",
+      `${variable} must not contain credentials.`,
     );
   }
 
