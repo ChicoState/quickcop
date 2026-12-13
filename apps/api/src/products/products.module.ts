@@ -8,5 +8,6 @@ import { ProductsService } from './products.service';
   imports: [SupabaseModule],
   controllers: [ProductsController],
   providers: [ProductsService, SupabaseAuthGuard],
+  exports: [ProductsService],
 })
 export class ProductsModule {}

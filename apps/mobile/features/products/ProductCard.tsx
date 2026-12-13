@@ -8,7 +8,7 @@ type ProductCardProps = {
   store: string;
   price: string;
   targetPrice?: string;
-  available?: boolean;
+  available?: boolean | null;
   imageUrl?: string | null;
   localImage?: ImageSourcePropType;
 };
@@ -49,29 +49,39 @@ export function ProductCard({
           {name}
         </Text>
         <Text style={[styles.store, isGrid && styles.gridStore]}>{store}</Text>
-        <View style={[styles.priceSummary, isGrid && styles.gridPriceSummary]}>
-          <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Current price</Text>
-            <Text style={[styles.price, isGrid && styles.gridPrice]}>
-              {price}
-            </Text>
-          </View>
-          {targetPrice ? (
+        {targetPrice ? (
+          <View style={styles.priceSummary}>
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>Current price</Text>
+              <Text style={styles.currentPrice}>{price}</Text>
+            </View>
             <View style={styles.priceRow}>
               <Text style={styles.priceLabel}>Your target</Text>
               <Text style={styles.targetPrice}>{targetPrice}</Text>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : (
+          <Text style={[styles.price, isGrid && styles.gridPrice]}>
+            {price}
+          </Text>
+        )}
         {available !== undefined && (
           <View
             style={[
               styles.stockBadge,
-              available ? styles.inStockBadge : styles.outOfStockBadge,
+              available === null
+                ? styles.unknownStockBadge
+                : available
+                  ? styles.inStockBadge
+                  : styles.outOfStockBadge,
             ]}
           >
             <Text style={styles.stockBadgeText}>
-              {available ? "In Stock" : "Out of Stock"}
+              {available === null
+                ? "Stock Unknown"
+                : available
+                  ? "In Stock"
+                  : "Out of Stock"}
             </Text>
           </View>
         )}
@@ -124,15 +134,15 @@ const styles = StyleSheet.create({
   store: { color: "#aaa", fontSize: 14, marginTop: 4 },
   gridStore: { color: "#888", fontSize: 13, marginBottom: 6, marginTop: 0 },
   priceSummary: { gap: 6, marginTop: 10 },
-  gridPriceSummary: { gap: 4, marginTop: 8 },
   priceRow: {
     alignItems: "baseline",
     flexDirection: "row",
     justifyContent: "space-between",
   },
   priceLabel: { color: "#888", fontSize: 12 },
-  price: { color: "#fff", fontSize: 17, fontWeight: "700" },
-  gridPrice: { fontSize: 16 },
+  currentPrice: { color: "#fff", fontSize: 17, fontWeight: "700" },
+  price: { color: "#79DCA0", fontSize: 17, fontWeight: "700", marginTop: 7 },
+  gridPrice: { color: "#fff", marginTop: 0 },
   targetPrice: { color: "#79DCA0", fontSize: 15, fontWeight: "600" },
   stockBadge: {
     alignSelf: "flex-start",
@@ -141,6 +151,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
+  unknownStockBadge: { backgroundColor: "#444" },
   inStockBadge: { backgroundColor: "#1d3a28" },
   outOfStockBadge: { backgroundColor: "#3a1d1d" },
   stockBadgeText: { color: "#fff", fontSize: 12, fontWeight: "600" },

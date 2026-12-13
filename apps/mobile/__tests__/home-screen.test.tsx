@@ -26,7 +26,12 @@ jest.mock("../features/products/ProductCard", () => ({
   },
 }));
 
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import { Text as MockText } from "react-native";
 
 jest.mock("../features/api/productsClient", () => ({
@@ -55,11 +60,55 @@ jest.mock("../features/api/productsClient", () => ({
   }),
 }));
 
+import { loadProducts } from "../features/api/productsClient";
 import { HomeScreen } from "../features/home/HomeScreen";
 import { WatchedItemsProvider } from "../features/watched-items/WatchedItemsContext";
-import type { WatchedItem } from "../features/watched-items/WatchedItemsScreen";
+import type { WatchedItem } from "../features/api/watchedItemsClient";
 
 describe("HomeScreen", () => {
+  it("shows only selected products in the Watched Items section", async () => {
+    const products = await loadProducts();
+    if (!products.ok) throw new Error("Expected catalog fixtures");
+    jest.mocked(loadProducts).mockResolvedValueOnce({
+      ok: true,
+      data: products.data.map((product) => ({
+        ...product,
+        watched: product.id === "popular-2",
+      })),
+    });
+
+    const screen = await render(
+      <HomeScreen onLogout={jest.fn()} onOpenNotifications={jest.fn()} />,
+    );
+
+    const watched = within(screen.getByTestId("home-watched-items"));
+    expect(await watched.findByText("Popular Product 2")).toBeTruthy();
+    expect(watched.queryByText("Popular Product 1")).toBeNull();
+  });
+
+  it("refreshes the watched list when Home comes back into focus", async () => {
+    const products = await loadProducts();
+    if (!products.ok) throw new Error("Expected catalog fixtures");
+    const callbacks = { onLogout: jest.fn(), onOpenNotifications: jest.fn() };
+    const screen = await render(<HomeScreen {...callbacks} />);
+
+    expect(await screen.findByText("No watched items yet")).toBeTruthy();
+    await screen.rerender(<HomeScreen {...callbacks} active={false} />);
+    jest.mocked(loadProducts).mockResolvedValueOnce({
+      ok: true,
+      data: products.data.map((product) => ({ ...product, watched: true })),
+    });
+    await screen.rerender(<HomeScreen {...callbacks} active />);
+    const watched = within(screen.getByTestId("home-watched-items"));
+    expect(await watched.findAllByTestId("shared-product-card")).toHaveLength(
+      2,
+    );
+
+    await screen.rerender(<HomeScreen {...callbacks} active={false} />);
+    await screen.rerender(<HomeScreen {...callbacks} active />);
+    expect(await screen.findByText("No watched items yet")).toBeTruthy();
+  });
+
   it("renders homepage products with the shared ProductCard", async () => {
     const screen = await render(
       <HomeScreen onLogout={jest.fn()} onOpenNotifications={jest.fn()} />,
@@ -68,6 +117,39 @@ describe("HomeScreen", () => {
     await waitFor(() =>
       expect(screen.getAllByTestId("shared-product-card")).toHaveLength(4),
     );
+    expect(screen.queryByText("Product Name")).toBeNull();
+    expect(screen.getAllByText("Popular Product 1")).toHaveLength(2);
+  });
+
+  it("retries a failed catalog request and shows products", async () => {
+    jest.mocked(loadProducts).mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: "network" },
+    });
+    const screen = await render(
+      <HomeScreen onLogout={jest.fn()} onOpenNotifications={jest.fn()} />,
+    );
+
+    expect(
+      await screen.findByText("Unable to load products right now."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Loading products...")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("shared-product-card")).toHaveLength(4),
+    );
+  });
+
+  it("shows an empty catalog after loading completes", async () => {
+    jest.mocked(loadProducts).mockResolvedValueOnce({ ok: true, data: [] });
+    const screen = await render(
+      <HomeScreen onLogout={jest.fn()} onOpenNotifications={jest.fn()} />,
+    );
+
+    expect(
+      await screen.findByText("No products are available right now."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Loading products...")).toBeNull();
   });
 
   it("opens Watched Items from the homepage section", async () => {
