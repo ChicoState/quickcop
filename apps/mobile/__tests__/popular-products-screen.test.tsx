@@ -1,4 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Image } from "expo-image";
+
+jest.mock("expo-image", () => ({ Image: jest.fn(() => null) }));
 
 jest.mock("../features/api/productsClient", () => ({
   loadProducts: jest.fn().mockResolvedValue({
@@ -10,7 +13,7 @@ jest.mock("../features/api/productsClient", () => ({
         store: "Target",
         price: "$449.99",
         available: true,
-        imageUrl: null,
+        imageUrl: "https://cdn.example.com/switch.png",
         checkedAt: "2026-11-08T00:00:00.000Z",
       },
       {
@@ -35,9 +38,28 @@ jest.mock("../features/api/productsClient", () => ({
   }),
 }));
 
+import { loadProducts } from "../features/api/productsClient";
 import { PopularProductsScreen } from "../features/popular-products/PopularProductsScreen";
 
 describe("PopularProductsScreen", () => {
+  beforeEach(() => {
+    jest.mocked(Image).mockClear();
+  });
+
+  it("loads products after retrying a failed request", async () => {
+    jest.mocked(loadProducts).mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: "network" },
+    });
+    const screen = await render(<PopularProductsScreen />);
+
+    expect(
+      await screen.findByText("Unable to load products right now."),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Nintendo Switch 2")).toBeTruthy();
+  });
+
   it("shows products with their stores and prices", async () => {
     const screen = await render(<PopularProductsScreen />);
 
@@ -47,6 +69,9 @@ describe("PopularProductsScreen", () => {
     expect(screen.getByText("Nintendo Switch 2")).toBeTruthy();
     expect(screen.getByText("Target")).toBeTruthy();
     expect(screen.getByText("$449.99")).toBeTruthy();
+    expect(
+      jest.mocked(Image).mock.calls.map(([props]) => props.source),
+    ).toEqual([{ uri: "https://cdn.example.com/switch.png" }]);
   });
 
   it("filters products by search text", async () => {

@@ -1,18 +1,19 @@
-import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { loadProducts, type Product } from "../api/productsClient";
 import {
   AuthenticatedHeader,
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
-import { ProductCard } from "../products/ProductCard";
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const POKEMON_POSTER_IMAGE = require("../../assets/images/pokemon-30th-poster.webp");
+import { CatalogProductCard } from "../products/CatalogProductCard";
+import { ProductCatalogStatus } from "../products/ProductCatalogStatus";
+import {
+  orderRecommendedProducts,
+  useProductCatalog,
+} from "../products/useProductCatalog";
 
 type HomeScreenProps = {
+  active?: boolean;
   navigation?: AuthenticatedNavigation;
   onAccountInfo?: () => void;
   onLogout: () => void | Promise<void>;
@@ -22,6 +23,7 @@ type HomeScreenProps = {
 };
 
 export function HomeScreen({
+  active,
   navigation,
   onAccountInfo,
   onLogout,
@@ -29,19 +31,12 @@ export function HomeScreen({
   onOpenWatchedItems = () => undefined,
   onOpenPopularProducts = () => undefined,
 }: HomeScreenProps) {
-  const [popularProducts, setPopularProducts] = useState<Product[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    loadProducts().then((result) => {
-      if (!cancelled && result.ok) setPopularProducts(result.data);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { result, retry } = useProductCatalog({
+    active,
+    refreshWatchedStock: true,
+  });
+  const products = result?.ok ? result.data : [];
+  const watchedProducts = products.filter((product) => product.watched);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -63,40 +58,44 @@ export function HomeScreen({
         <Text style={styles.title}>Home</Text>
 
         {/* Watched Items */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Watched Items</Text>
+        <View style={styles.section} testID="home-watched-items">
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Watched Items</Text>
+            <Pressable
+              accessibilityLabel="View watched items"
+              accessibilityRole="button"
+              onPress={onOpenWatchedItems}
+            >
+              <Text style={styles.sectionAction}>Manage</Text>
+            </Pressable>
+          </View>
 
-          <Pressable
-            accessibilityLabel="View watched items"
-            accessibilityRole="button"
-            onPress={onOpenWatchedItems}
-            style={styles.emptyCard}
-          >
-            <Text style={styles.emptyText}>
-              You are not watching any items yet.
-            </Text>
-            <Text style={styles.emptyAction}>Add or manage watched items</Text>
-          </Pressable>
+          {watchedProducts.length > 0 ? (
+            <View style={styles.watchedList}>
+              {watchedProducts.map((product) => (
+                <CatalogProductCard key={product.id} product={product} />
+              ))}
+            </View>
+          ) : result?.ok ? (
+            <Text style={styles.emptyText}>No watched items yet</Text>
+          ) : null}
         </View>
 
         {/* Recommended */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recommended</Text>
-
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recommended</Text>
+          </View>
           <View style={styles.productRow}>
-            <ProductCard
-              layout="grid"
-              name="Product Name"
-              price="$24.99"
-              store="Amazon"
-            />
-
-            <ProductCard
-              layout="grid"
-              name="Product Name"
-              price="$39.99"
-              store="Target"
-            />
+            {orderRecommendedProducts(products)
+              .slice(0, 2)
+              .map((product) => (
+                <CatalogProductCard
+                  key={product.id}
+                  layout="grid"
+                  product={product}
+                />
+              ))}
           </View>
         </View>
 
@@ -113,25 +112,19 @@ export function HomeScreen({
             </Pressable>
           </View>
 
-          <View style={styles.productRow}>
-            {popularProducts.length === 0 ? (
-              <Text style={styles.emptyText}>Loading products...</Text>
-            ) : (
-              popularProducts
-                .slice(0, 2)
-                .map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    available={product.available}
-                    layout="grid"
-                    localImage={POKEMON_POSTER_IMAGE}
-                    name={product.name}
-                    price={product.price}
-                    store={product.store}
-                  />
-                ))
-            )}
-          </View>
+          {products.length > 0 ? (
+            <View style={styles.productRow}>
+              {products.slice(0, 2).map((product) => (
+                <CatalogProductCard
+                  key={product.id}
+                  layout="grid"
+                  product={product}
+                />
+              ))}
+            </View>
+          ) : (
+            <ProductCatalogStatus result={result} onRetry={retry} />
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -178,24 +171,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
 
-  emptyCard: {
-    backgroundColor: "#161616",
-    borderWidth: 1,
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    padding: 22,
-  },
-
   emptyText: {
     color: "#aaa",
     fontSize: 15,
   },
 
-  emptyAction: {
-    color: "#79DCA0",
-    fontSize: 14,
-    fontWeight: "600",
-    marginTop: 10,
+  watchedList: {
+    gap: 12,
   },
 
   productRow: {

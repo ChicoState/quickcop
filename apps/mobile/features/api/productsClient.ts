@@ -8,14 +8,15 @@ export type Product = {
   name: string;
   store: string;
   price: string;
-  available: boolean;
+  available: boolean | null;
   imageUrl: string | null;
-  checkedAt: string;
+  checkedAt: string | null;
+  watched?: boolean;
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-async function request<T>(path: string): Promise<Result<T>> {
+async function request<T>(path: string, method = "GET"): Promise<Result<T>> {
   if (!supabase) return { ok: false, failure: { kind: "configuration" } };
 
   try {
@@ -30,12 +31,20 @@ async function request<T>(path: string): Promise<Result<T>> {
 
     const res = await withTimeout(
       fetch(`${apiUrl}${path}`, {
+        method,
         headers: { Authorization: `Bearer ${token}` },
-      }),
+      }).then(async (response) => ({
+        status: response.status,
+        ok: response.ok,
+        data:
+          response.ok && response.status !== 204
+            ? await response.json()
+            : undefined,
+      })),
       REQUEST_TIMEOUT_MS,
       "Product request timed out.",
     );
-    if (res.ok) return { ok: true, data: (await res.json()) as T };
+    if (res.ok) return { ok: true, data: res.data as T };
 
     const kind: FailureKind = res.status === 401 ? "unauthorized" : "unknown";
     return { ok: false, failure: { kind } };
@@ -51,4 +60,15 @@ async function request<T>(path: string): Promise<Result<T>> {
 
 export async function loadProducts(): Promise<Result<Product[]>> {
   return request<Product[]>("/products");
+}
+
+export function loadWatchedProducts() {
+  return request<Product[]>("/products/watched");
+}
+
+export function setProductWatched(id: string, watched: boolean) {
+  return request<void>(
+    `/products/${encodeURIComponent(id)}/watch`,
+    watched ? "PUT" : "DELETE",
+  );
 }

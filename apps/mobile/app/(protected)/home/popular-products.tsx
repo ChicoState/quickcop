@@ -1,14 +1,16 @@
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 
 import { useAuth } from "../../../features/auth/AuthProvider";
 import { PopularProductsScreen } from "../../../features/popular-products/PopularProductsScreen";
 
 export default function PopularProductsRoute() {
   const router = useRouter();
+  const active = useIsFocused();
   const { logout } = useAuth();
 
   return (
     <PopularProductsScreen
+      active={active}
       navigation={{ replace: (route) => router.replace(route as never) }}
       onLogout={async () => {
         await logout();

@@ -24,6 +24,10 @@ EXPO_PUBLIC_API_URL=https://your-api.example.com
 
 For local Supabase development, use the local project URL appropriate to the emulator (`http://10.0.2.2:54321` for Android). For the local API, use `http://10.0.2.2:3000` from Android. EAS builds should receive the public Supabase values and HTTPS API URL through EAS environment variables. The app fails closed when required configuration is missing or invalid.
 
+Home and the product lists need the API running. From `apps/api`, run `npm run start:dev` in a separate terminal and keep it running while using the emulator. The API and mobile app must point to the same Supabase project, with the product migrations applied there. Restart Expo after changing the mobile environment variables.
+
+Watched Items and the catalog save watch switches to the signed-in account. Apply the watched-products migration and run `npm run start:stock-worker` from `apps/api` in a second API terminal. The worker aims to check each watched product every 10 seconds and records confirmed restocks in Notifications. Open Watched Items to see the latest recorded stock. Device push delivery requires notification-provider setup.
+
 The login screen is the initial public route. Protected routes require a restored Supabase session; **Log out** clears the device session immediately and reports if remote revocation could not be completed.
 
 ## Android SDK launch
