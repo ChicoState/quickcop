@@ -7,7 +7,7 @@ type ProductCardProps = {
   name: string;
   store: string;
   price: string;
-  available?: boolean;
+  available?: boolean | null;
   stockStatus?: "in_stock" | "out_of_stock" | "unknown";
   imageUrl?: string | null;
   localImage?: ImageSourcePropType;
@@ -49,7 +49,7 @@ export function ProductCard({
           <View
             style={[
               styles.stockBadge,
-              stockStatus === "unknown"
+              stockStatus === "unknown" || available === null
                 ? styles.unknownBadge
                 : available
                   ? styles.inStockBadge
@@ -57,7 +57,7 @@ export function ProductCard({
             ]}
           >
             <Text style={styles.stockBadgeText}>
-              {stockStatus === "unknown"
+              {stockStatus === "unknown" || available === null
                 ? "Stock unknown"
                 : available
                   ? "In Stock"
@@ -122,6 +122,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
+  unknownStockBadge: { backgroundColor: "#444" },
   inStockBadge: { backgroundColor: "#1d3a28" },
   outOfStockBadge: { backgroundColor: "#3a1d1d" },
   unknownBadge: { backgroundColor: "#444" },

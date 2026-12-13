@@ -33,6 +33,9 @@ For controlled local tests, `EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED=true` enables
 Android push builds require the Firebase `google-services.json` for `com.quickcop.app`. Put it at `apps/mobile/google-services.json` for local native builds (the file is ignored by Git), or provide it as the EAS file environment variable `GOOGLE_SERVICES_JSON` for cloud builds. Upload the separate FCM V1 service-account key to Expo's Android credentials, never to the repository. Rebuild the development client after changing native configuration or dependencies; the existing client cannot acquire the new Firebase configuration over the JavaScript development server.
 
 When the local alert flag is enabled, the Notifications screen links to push quiet-hour settings using an IANA time zone. Existing email and SMS schedules are preserved.
+Home and the product lists need the API running. From `apps/api`, run `npm run start:dev` in a separate terminal and keep it running while using the emulator. The API and mobile app must point to the same Supabase project, with the product migrations applied there. Restart Expo after changing the mobile environment variables.
+
+Watched Items and the catalog save watch switches to the signed-in account. Apply the watched-products migration and run `npm run start:stock-worker` from `apps/api` in a second API terminal. The worker aims to check each watched product every 10 seconds and records confirmed restocks in Notifications. Open Watched Items to see the latest recorded stock. Device push delivery requires notification-provider setup.
 
 ## Android SDK launch
 

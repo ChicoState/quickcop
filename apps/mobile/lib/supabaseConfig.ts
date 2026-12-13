@@ -38,7 +38,12 @@ function isServiceRoleJwt(value: string) {
 }
 
 export function readSupabaseConfig(
-  environment: Record<string, string | undefined> = process.env,
+  environment: Record<string, string | undefined> = {
+    EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  },
 ): SupabaseConfig {
   const url = environment.EXPO_PUBLIC_SUPABASE_URL?.trim();
   const publishableKey = (

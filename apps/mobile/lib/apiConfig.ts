@@ -12,7 +12,10 @@ function isDevelopmentBuild(environment: Record<string, string | undefined>) {
 }
 
 export function readApiUrl(
-  environment: Record<string, string | undefined> = process.env,
+  environment: Record<string, string | undefined> = {
+    EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
+    NODE_ENV: process.env.NODE_ENV,
+  },
 ): string {
   const rawUrl = environment.EXPO_PUBLIC_API_URL?.trim();
   if (!rawUrl) {

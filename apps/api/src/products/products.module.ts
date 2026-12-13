@@ -17,6 +17,11 @@ import { RestockEvaluatorService } from './restock-evaluator.service';
     RestockEvaluatorService,
     SupabaseAuthGuard,
   ],
-  exports: [ObservationService, PriceEvaluatorService, RestockEvaluatorService],
+  exports: [
+    ProductsService,
+    ObservationService,
+    PriceEvaluatorService,
+    RestockEvaluatorService,
+  ],
 })
 export class ProductsModule {}

@@ -74,10 +74,20 @@ describe("NotificationsScreen", () => {
 
     expect(screen.getByText("No price alerts yet")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Watch an item and set a target price to see alerts here.",
-      ),
+      screen.getByText("Price-drop alerts will appear here."),
     ).toBeTruthy();
+  });
+
+  it("shows a restock with its current price", async () => {
+    const screen = await render(
+      <NotificationsScreen
+        alerts={[{ ...alerts[0], kind: "restock" }]}
+        onManageDeliveryPreferences={jest.fn()}
+        onToggleAlert={jest.fn()}
+      />,
+    );
+    expect(screen.getByText("Recent restocks")).toBeTruthy();
+    expect(screen.getByText("Back in stock at $449.99")).toBeTruthy();
   });
 
   it("opens delivery preferences without rendering duplicate global settings", async () => {
