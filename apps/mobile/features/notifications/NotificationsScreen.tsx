@@ -29,6 +29,11 @@ export function NotificationsScreen({
 
   useEffect(() => setPriceAlerts(alerts), [alerts]);
 
+  const restocks = priceAlerts.filter((alert) => alert.kind === "restock");
+  const priceDrops = priceAlerts.filter(
+    (alert) => alert.kind === "price_change",
+  );
+
   async function setAlertEnabled(id: string, enabled: boolean) {
     const previous = priceAlerts.find((alert) => alert.id === id)?.enabled;
     setToggleError("");
@@ -55,26 +60,45 @@ export function NotificationsScreen({
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.title}>
-          Price alerts
+          Product alerts
         </Text>
         <Text style={styles.subtitle}>
-          Track price drops for the items you are watching.
+          Restocks and price drops for products you watch.
         </Text>
 
+        {restocks.length > 0 && (
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Recent restocks
+            </Text>
+            {restocks.map((alert) => (
+              <View key={alert.id} style={styles.alertCard}>
+                <View style={styles.alertContent}>
+                  <Text style={styles.productName}>{alert.name}</Text>
+                  <Text style={styles.retailer}>{alert.retailer}</Text>
+                  <Text style={styles.priceChange}>
+                    Back in stock
+                    {alert.currentPrice ? ` at ${alert.currentPrice}` : ""}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
         <View style={styles.section}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>
             Recent price drops
           </Text>
 
-          {priceAlerts.length === 0 ? (
+          {priceDrops.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>No price alerts yet</Text>
               <Text style={styles.emptyText}>
-                Watch an item and set a target price to see alerts here.
+                Price-drop alerts will appear here.
               </Text>
             </View>
           ) : (
-            priceAlerts.map((alert) => (
+            priceDrops.map((alert) => (
               <View key={alert.id} style={styles.alertCard}>
                 <View style={styles.alertContent}>
                   <Text style={styles.productName}>{alert.name}</Text>

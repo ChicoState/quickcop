@@ -1,64 +1,80 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, within } from "@testing-library/react-native";
 
 import {
-  WatchedItemsScreen,
-  type WatchedItem,
-} from "../features/watched-items/WatchedItemsScreen";
+  loadProducts,
+  setProductWatched,
+} from "../features/api/productsClient";
+import { WatchedItemsScreen } from "../features/watched-items/WatchedItemsScreen";
+
+jest.mock("../features/api/productsClient", () => ({
+  loadProducts: jest.fn(),
+  setProductWatched: jest.fn(),
+}));
+
+const product = {
+  id: "hoodie",
+  name: "Signature Hoodie",
+  store: "Comfrt",
+  price: "$49.00",
+  available: null,
+  imageUrl: null,
+  checkedAt: null,
+  watched: false,
+};
 
 describe("WatchedItemsScreen", () => {
-  it("shows placeholder watched products and lets the user toggle an alert locally", async () => {
+  beforeEach(() => {
+    jest.mocked(loadProducts).mockResolvedValue({ ok: true, data: [product] });
+    jest
+      .mocked(setProductWatched)
+      .mockResolvedValue({ ok: true, data: undefined });
+  });
+
+  it("moves a real catalog product into Watched Items and removes it when switched off", async () => {
     const screen = await render(<WatchedItemsScreen />);
 
-    expect(screen.getByText("Nintendo Switch 2")).toBeTruthy();
-    expect(screen.getByText("Target")).toBeTruthy();
-    expect(screen.getByText("Current price: $449.99")).toBeTruthy();
-    expect(screen.getByText("Target price: $450.00")).toBeTruthy();
-
-    const alertToggle = screen.getByRole("switch", {
-      name: "Nintendo Switch 2 price alert",
+    const watch = await screen.findByRole("switch", {
+      name: "Watch Signature Hoodie",
     });
-    expect(alertToggle.props.value).toBe(true);
+    expect(screen.getByText("No watched items yet")).toBeTruthy();
+    await fireEvent(watch, "valueChange", true);
 
-    await fireEvent(alertToggle, "valueChange", false);
+    const watched = screen.getByTestId("watched-products");
+    expect(await within(watched).findByText("Signature Hoodie")).toBeTruthy();
+    expect(setProductWatched).toHaveBeenCalledWith("hoodie", true);
 
-    expect(
-      screen.getByRole("switch", { name: "Nintendo Switch 2 price alert" })
-        .props.value,
-    ).toBe(false);
+    await fireEvent(
+      within(watched).getByRole("switch", { name: "Watch Signature Hoodie" }),
+      "valueChange",
+      false,
+    );
+    expect(await screen.findByText("No watched items yet")).toBeTruthy();
+    expect(setProductWatched).toHaveBeenLastCalledWith("hoodie", false);
   });
 
-  it("adds an item with a target price and removes it locally", async () => {
-    const screen = await render(<WatchedItemsScreen initialItems={[]} />);
+  it("shows previously saved watches and keeps one visible when saving fails", async () => {
+    jest.mocked(loadProducts).mockResolvedValue({
+      ok: true,
+      data: [{ ...product, watched: true }],
+    });
+    jest.mocked(setProductWatched).mockResolvedValueOnce({
+      ok: false,
+      failure: { kind: "network" },
+    });
+    const screen = await render(<WatchedItemsScreen />);
 
-    expect(screen.getByText("No watched items yet")).toBeTruthy();
+    const watch = await screen.findByRole("switch", {
+      name: "Watch Signature Hoodie",
+    });
+    expect(watch.props.value).toBe(true);
+    await fireEvent(watch, "valueChange", false);
 
-    await fireEvent.press(screen.getByRole("button", { name: "Add item" }));
-    await fireEvent.changeText(
-      screen.getByLabelText("Product name"),
-      "LEGO Star Wars Set",
-    );
-    await fireEvent.changeText(screen.getByLabelText("Store"), "Amazon");
-    await fireEvent.changeText(screen.getByLabelText("Current price"), "69.99");
-    await fireEvent.changeText(screen.getByLabelText("Target price"), "59.99");
-    await fireEvent.press(screen.getByRole("button", { name: "Watch item" }));
-
-    expect(screen.getByText("LEGO Star Wars Set")).toBeTruthy();
-    expect(screen.getByText("Target price: $59.99")).toBeTruthy();
-
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Unwatch LEGO Star Wars Set" }),
-    );
-
-    expect(screen.getByText("No watched items yet")).toBeTruthy();
-  });
-
-  it("shows an empty state when no watched items are available", async () => {
-    const items: WatchedItem[] = [];
-    const screen = await render(<WatchedItemsScreen initialItems={items} />);
-
-    expect(screen.getByText("No watched items yet")).toBeTruthy();
     expect(
-      screen.getByText("Add an item to start tracking its price locally."),
+      await screen.findByText("Unable to update this watch. Try again."),
     ).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "Watch Signature Hoodie" }).props
+        .value,
+    ).toBe(true);
   });
 });
