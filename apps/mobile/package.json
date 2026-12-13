@@ -8,9 +8,9 @@
   },
   "main": "expo-router/entry",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "android:run": "expo run:android",
+    "start": "expo start --port 8081",
+    "android": "expo start --android --port 8081",
+    "android:run": "expo run:android --port 8081",
     "test": "jest",
     "typecheck": "tsc --noEmit"
   },

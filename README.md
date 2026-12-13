@@ -60,6 +60,22 @@ Android-first stock tracking and partner-retailer checkout is planned here. The 
 
 The initial Android UI is in `apps/mobile`. It does not authenticate or persist data yet. With Node.js 22.14.0, an Android SDK/emulator, and its locked dependencies installed, run `cd apps/mobile && npm run android:run` to compile and launch the debug app. Run `npm run android` instead when using Expo Go on a running emulator, and `npm test -- --runInBand` for component tests.
 
+## Local ports
+
+| Service                                              | Port                                        | Local override         |
+| ---------------------------------------------------- | ------------------------------------------- | ---------------------- |
+| Main API                                             | `3000`                                      | `PORT`                 |
+| Product-preview API                                  | `3001`                                      | `WEB_SCRAPER_PORT`     |
+| Stock worker                                         | `3002`                                      | `STOCK_WORKER_PORT`    |
+| Expo Metro                                           | `8081`                                      | Expo CLI `--port`      |
+| Nest API debugger                                    | `9229`                                      | Nest CLI `--debug`     |
+| API test debugger                                    | `9230`                                      | Node `--inspect-brk`   |
+| Compose smoke PostgreSQL                             | `5432`                                      | `POSTGRES_PORT`        |
+| Supabase API, PostgreSQL, Studio, mail UI, analytics | `54321`, `54322`, `54323`, `54324`, `54327` | `supabase/config.toml` |
+| Supabase Edge Runtime inspector and shadow database  | `8083`, `54320`                             | `supabase/config.toml` |
+
+Choose an unused host port for any override. When changing either API port, update its corresponding mobile URL and restart Expo. The stock worker honors the deployment-provided `PORT` when `NODE_ENV=production`.
+
 ## Product-preview API
 
 Start the local API with:

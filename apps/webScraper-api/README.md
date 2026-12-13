@@ -11,7 +11,7 @@ npm ci
 npm run webscraper:start
 ```
 
-The API listens on `http://localhost:3001` by default. Set the `PORT` environment variable to use a different port.
+The API listens on `http://localhost:3001` by default. Set `WEB_SCRAPER_PORT` in the shell or in an uncommitted `apps/webScraper-api/.env` to change the port for both the API and the terminal demo. If you set it in the shell, use the same value in both terminals. Update `EXPO_PUBLIC_WEB_SCRAPER_URL` in the mobile app to match.
 
 ## Watched items
 

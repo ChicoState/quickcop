@@ -1,6 +1,11 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
+import {
+  DEFAULT_WEB_SCRAPER_PORT,
+  loadWebScraperPort,
+} from "./web-scraper-port";
+
 type WebScraperProductPreview = {
   name: string;
   priceCents: number;
@@ -17,7 +22,7 @@ type ApiError = {
 
 export async function requestWebScraperProductPreview(
   url: string,
-  apiUrl = "http://localhost:3001",
+  apiUrl = `http://localhost:${DEFAULT_WEB_SCRAPER_PORT}`,
   fetcher: typeof fetch = fetch,
 ): Promise<WebScraperProductPreview> {
   const response = await fetcher(
@@ -55,7 +60,10 @@ async function main(): Promise<void> {
       throw new Error("A product URL is required.");
     }
 
-    const preview = await requestWebScraperProductPreview(url);
+    const preview = await requestWebScraperProductPreview(
+      url,
+      `http://localhost:${loadWebScraperPort()}`,
+    );
     console.log(`\nName: ${preview.name}`);
     console.log(`Price: ${formatPrice(preview.priceCents, preview.currency)}`);
     console.log(`Source: ${preview.sourceUrl}`);
