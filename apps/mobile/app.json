@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "QuickCop",
+    "slug": "quickcop",
+    "scheme": "quickcop",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.quickcop.app"
+    },
+    "plugins": ["expo-router", "expo-notifications"],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ab35ea70-0ecc-4ecb-9624-6e3562765380"
+      }
+    }
+  }
+}
