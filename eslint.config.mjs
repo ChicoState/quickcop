@@ -6,6 +6,8 @@ export default [
     ignores: [
       "coverage/**",
       "node_modules/**",
+      "dist/**",
+      "apps/webScraper-api/dist/**",
       "**/dist/**",
       "**/node_modules/**",
       "**/coverage/**",

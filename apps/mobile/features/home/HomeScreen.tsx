@@ -6,11 +6,14 @@ import {
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
 import { CatalogProductCard } from "../products/CatalogProductCard";
+import { ProductCard } from "../products/ProductCard";
 import { ProductCatalogStatus } from "../products/ProductCatalogStatus";
 import {
   orderRecommendedProducts,
   useProductCatalog,
 } from "../products/useProductCatalog";
+
+import { useWatchedItems } from "../watched-items/WatchedItemsContext";
 
 type HomeScreenProps = {
   active?: boolean;
@@ -36,6 +39,7 @@ export function HomeScreen({
     refreshWatchedStock: true,
   });
   const products = result?.ok ? result.data : [];
+  const savedLinks = useWatchedItems()?.items ?? [];
   const watchedProducts = products.filter((product) => product.watched);
 
   return (
@@ -70,10 +74,20 @@ export function HomeScreen({
             </Pressable>
           </View>
 
-          {watchedProducts.length > 0 ? (
+          {watchedProducts.length > 0 || savedLinks.length > 0 ? (
             <View style={styles.watchedList}>
               {watchedProducts.map((product) => (
                 <CatalogProductCard key={product.id} product={product} />
+              ))}
+              {savedLinks.slice(0, 2).map((item) => (
+                <ProductCard
+                  key={item.id}
+                  name={item.name}
+                  store={item.store}
+                  price={item.currentPrice}
+                  targetPrice={item.targetPrice}
+                  imageUrl={item.imageUrl}
+                />
               ))}
             </View>
           ) : result?.ok ? (

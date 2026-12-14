@@ -21,6 +21,9 @@ jest.mock("../features/auth/AuthProvider", () => ({
   useAuth: () => ({
     authState: {
       status: mockAuthenticated ? "authenticated" : "unauthenticated",
+      ...(mockAuthenticated
+        ? { session: { user: { id: "test-user" }, access_token: "test-token" } }
+        : {}),
     },
     logoutState: "idle",
     retrySessionRestore: jest.fn(),

@@ -6,6 +6,7 @@ import { Platform } from "react-native";
 
 import { ConfigurationErrorScreen } from "../features/auth/ConfigurationErrorScreen";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
+import { WatchedItemsProvider } from "../features/watched-items/WatchedItemsContext";
 import { supabaseConfigError } from "../lib/supabase";
 
 if (Platform.OS === "android") {
@@ -73,7 +74,21 @@ function RootNavigator() {
     );
   }
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const userId =
+    authState.status === "authenticated" ? authState.session.user.id : null;
+
+  return (
+    <WatchedItemsProvider
+      key={userId}
+      accessToken={
+        authState.status === "authenticated"
+          ? authState.session.access_token
+          : undefined
+      }
+    >
+      <Stack screenOptions={{ headerShown: false }} />
+    </WatchedItemsProvider>
+  );
 }
 
 export default function RootLayout() {
