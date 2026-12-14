@@ -23,7 +23,7 @@ import {
 } from "../web-scraper-auth.guard";
 
 const COLUMNS =
-  "id, name, store, current_price, target_price, alert_enabled, image_url, created_at";
+  "id, name, store, current_price, target_price, alert_enabled, image_url, source_url, created_at";
 const PAGE_SIZE = 100;
 
 type WatchedItemRow = {
@@ -34,6 +34,7 @@ type WatchedItemRow = {
   target_price: string;
   alert_enabled: boolean;
   image_url: string | null;
+  source_url: string;
   created_at: string;
 };
 
@@ -152,6 +153,7 @@ function toWatchedItem(row: WatchedItemRow) {
     targetPrice: row.target_price,
     alertEnabled: row.alert_enabled,
     imageUrl: row.image_url ?? undefined,
+    sourceUrl: row.source_url,
   };
 }
 

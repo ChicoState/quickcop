@@ -8,9 +8,13 @@ export type WatchedItem = {
   targetPrice: string;
   alertEnabled: boolean;
   imageUrl?: string;
+  sourceUrl?: string;
 };
 
-export type NewWatchedItem = Omit<WatchedItem, "id" | "alertEnabled"> & {
+export type NewWatchedItem = Omit<
+  WatchedItem,
+  "id" | "alertEnabled" | "sourceUrl"
+> & {
   sourceUrl: string;
 };
 

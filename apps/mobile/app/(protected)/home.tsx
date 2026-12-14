@@ -11,7 +11,10 @@ export default function HomeRoute() {
   return (
     <HomeScreen
       active={active}
-      navigation={{ replace: (route) => router.replace(route as never) }}
+      navigation={{
+        push: (route) => router.push(`/(protected)${route}` as never),
+        replace: (route) => router.replace(route as never),
+      }}
       onAccountInfo={() => router.push("/(protected)/account")}
       onLogout={async () => {
         await logout();

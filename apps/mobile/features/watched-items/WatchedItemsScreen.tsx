@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -12,6 +13,7 @@ import { ProductCatalogStatus } from "../products/ProductCatalogStatus";
 import { ProductWatchSwitch } from "../products/ProductWatchSwitch";
 import { useProductCatalog } from "../products/useProductCatalog";
 
+import { LocalWatchedItems } from "./LocalWatchedItems";
 import { WatchedProductLinks } from "./WatchedProductLinks";
 
 type WatchedItemsScreenProps = {
@@ -27,6 +29,7 @@ export function WatchedItemsScreen({
   navigation,
   onLogout,
 }: WatchedItemsScreenProps) {
+  const styles = createStyles(useTheme().theme);
   const { result, retry, pending, updateWatch, watchError } = useProductCatalog(
     { active, refreshWatchedStock: true },
   );
@@ -73,7 +76,11 @@ export function WatchedItemsScreen({
             )}
           </View>
         )}
-        <WatchedProductLinks previewProduct={previewProduct} />
+        <WatchedProductLinks
+          previewProduct={previewProduct}
+          navigation={navigation}
+        />
+        <LocalWatchedItems navigation={navigation} />
         {unwatched.length > 0 && (
           <View style={styles.list}>
             <Text accessibilityRole="header" style={styles.heading}>
@@ -87,13 +94,19 @@ export function WatchedItemsScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000" },
-  content: { padding: 20, paddingBottom: 40 },
-  title: { color: "#fff", fontSize: 30, fontWeight: "700", marginBottom: 20 },
-  heading: { color: "#fff", fontSize: 21, fontWeight: "600" },
-  message: { color: "#aaa", fontSize: 15 },
-  error: { color: "#ffb4ab", marginBottom: 12 },
-  list: { gap: 12, marginBottom: 24 },
-  item: { gap: 4 },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.background },
+    content: { padding: 20, paddingBottom: 40 },
+    title: {
+      color: theme.text,
+      fontSize: 30,
+      fontWeight: "700",
+      marginBottom: 20,
+    },
+    heading: { color: theme.text, fontSize: 21, fontWeight: "600" },
+    message: { color: theme.mutedText, fontSize: 15 },
+    error: { color: "#ffb4ab", marginBottom: 12 },
+    list: { gap: 12, marginBottom: 24 },
+    item: { gap: 4 },
+  });

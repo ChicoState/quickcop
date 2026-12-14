@@ -88,7 +88,9 @@ describe("AccountInfoContainer", () => {
         header={<AuthenticatedHeader navigation={{ replace }} />}
       />,
     );
-    await screen.findByText("Unable to connect. Try again.");
+    await screen.findByText(
+      "Unable to connect to the account service. Make sure the NestJS backend is running, then try again.",
+    );
     expect(screen.getByText("QuickCop")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
     await fireEvent.press(screen.getByRole("button", { name: "Settings" }));
@@ -166,7 +168,9 @@ describe("AccountInfoContainer", () => {
     const { screen } = await renderContainer();
 
     expect(
-      await screen.findByText("Unable to connect. Try again."),
+      await screen.findByText(
+        "Unable to connect to the account service. Make sure the NestJS backend is running, then try again.",
+      ),
     ).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Retry" }));
@@ -175,12 +179,29 @@ describe("AccountInfoContainer", () => {
     expect(mockedLoad).toHaveBeenCalledTimes(2);
   });
 
+  it("explains when the API URL is not configured", async () => {
+    mockedLoad.mockResolvedValue({
+      ok: false,
+      failure: { kind: "configuration" },
+    });
+    const { screen } = await renderContainer();
+
+    expect(
+      await screen.findByText(
+        "The account service is not configured. Set EXPO_PUBLIC_API_URL and restart Expo.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
   it("shows a retryable error when loading rejects", async () => {
     mockedLoad.mockRejectedValue(new Error("request failed"));
     const { screen } = await renderContainer();
 
     expect(
-      await screen.findByText("Unable to connect. Try again."),
+      await screen.findByText(
+        "Unable to connect to the account service. Make sure the NestJS backend is running, then try again.",
+      ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
@@ -225,6 +246,21 @@ describe("AccountInfoContainer", () => {
     await waitFor(() => {
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("does not log out for an API failure that is not confirmed as invalid", async () => {
+    mockedLoad.mockResolvedValue({
+      ok: false,
+      failure: { kind: "unknown" },
+    });
+    const { onUnauthorized, screen } = await renderContainer();
+
+    expect(
+      await screen.findByText(
+        "The account service returned an error. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
   it("tells the user to confirm a changed email address", async () => {

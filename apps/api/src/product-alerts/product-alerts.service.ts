@@ -14,6 +14,23 @@ import {
   UpdateRestockAlertDto,
 } from './dto';
 
+const SAVED_ALERT_COLUMNS =
+  'id,product_id,alert_type,enabled,threshold_percent,baseline_minor,channels,created_at,any_store,product_alert_stores(store_id),products(name)';
+
+type SavedAlertRow = {
+  id: string;
+  product_id: string;
+  alert_type: 'price_drop' | 'restock';
+  enabled: boolean;
+  threshold_percent: number | null;
+  baseline_minor: number | null;
+  channels: string[];
+  created_at: string;
+  any_store: boolean;
+  product_alert_stores: { store_id: string }[];
+  products: { name: string } | null;
+};
+
 @Injectable()
 export class ProductAlertsService {
   constructor(private readonly supabase: SupabaseService) {}
@@ -93,32 +110,29 @@ export class ProductAlertsService {
   async listPage(userId: string, after: string | null) {
     let query = this.supabase.admin
       .from('product_alerts')
-      .select(
-        'id,product_id,alert_type,enabled,threshold_percent,baseline_minor,channels,created_at,any_store,product_alert_stores(store_id),products(name)',
-      )
+      .select(SAVED_ALERT_COLUMNS)
       .eq('user_id', userId)
       .order('id', { ascending: true });
     if (after !== null) query = query.gt('id', after);
     const { data, error } = await query.limit(101);
     if (error || !data) throw new InternalServerErrorException();
-    const items = data.slice(0, 100);
+    const rows = data as unknown as SavedAlertRow[];
+    const items = rows.slice(0, 100);
     return {
       items,
-      nextCursor: data.length > 100 ? items[items.length - 1].id : null,
+      nextCursor: rows.length > 100 ? items[items.length - 1].id : null,
     };
   }
 
   async list(userId: string) {
     const { data, error } = await this.supabase.admin
       .from('product_alerts')
-      .select(
-        'id,product_id,alert_type,enabled,threshold_percent,baseline_minor,channels,created_at,any_store,product_alert_stores(store_id),products(name)',
-      )
+      .select(SAVED_ALERT_COLUMNS)
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) throw new InternalServerErrorException();
-    return data;
+    return data as unknown as SavedAlertRow[];
   }
 
   async updateRestock(

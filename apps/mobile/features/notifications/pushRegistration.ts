@@ -95,7 +95,8 @@ export async function unregisterPushDevice(
   accessToken: string,
 ): Promise<boolean> {
   registrationEpoch++;
-  if (Platform.OS !== "android" || !accessToken) return false;
+  if (Platform.OS !== "android") return true;
+  if (!accessToken) return false;
   try {
     const deviceId = await SecureStore.getItemAsync(DEVICE_ID_KEY);
     if (!deviceId) return true;

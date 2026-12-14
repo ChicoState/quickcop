@@ -7,6 +7,7 @@ import {
   type NotificationAlert,
 } from "../api/notificationClient";
 import { NotificationsScreen } from "./NotificationsScreen";
+import type { AuthenticatedNavigation } from "../navigation/AuthenticatedHeader";
 
 type State =
   | { status: "loading" }
@@ -15,10 +16,14 @@ type State =
 
 export function NotificationsContainer({
   onManageDeliveryPreferences,
+  navigation,
+  onLogout,
   onManageQuietHours,
   onManageSavedAlerts,
 }: {
   onManageDeliveryPreferences: () => void;
+  navigation?: AuthenticatedNavigation;
+  onLogout?: () => void | Promise<void>;
   onManageQuietHours?: () => void;
   onManageSavedAlerts?: () => void;
 }) {
@@ -84,6 +89,8 @@ export function NotificationsContainer({
       onManageQuietHours={onManageQuietHours}
       onManageSavedAlerts={onManageSavedAlerts}
       onToggleAlert={toggleAlert}
+      navigation={navigation}
+      onLogout={onLogout}
     />
   );
 }

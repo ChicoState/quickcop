@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { ThemeProvider, useTheme } from "../features/settings/ThemeProvider";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ScrollView } from "react-native";
 
@@ -31,6 +33,33 @@ const account: AccountInfo = {
 };
 
 describe("AccountInfoScreen", () => {
+  it("uses the selected light theme for the account surface and fields", async () => {
+    function LightAccount() {
+      const { setPreference } = useTheme();
+      useEffect(() => setPreference("light"), [setPreference]);
+      return (
+        <AccountInfoScreen
+          account={account}
+          onSave={jest.fn()}
+          onSavePreference={jest.fn()}
+        />
+      );
+    }
+
+    const screen = await render(
+      <ThemeProvider>
+        <LightAccount />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("Account info").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#142018" })]),
+    );
+    expect(screen.getByLabelText("Username").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ color: "#142018" })]),
+    );
+  });
+
   it("scrolls to Alert preferences when opened from Notifications", async () => {
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
     try {

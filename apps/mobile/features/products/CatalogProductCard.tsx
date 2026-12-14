@@ -1,5 +1,5 @@
 import type { Product } from "../api/productsClient";
-import { ProductCard } from "./ProductCard";
+import { addProductToCart, ProductCard } from "./ProductCard";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const POKEMON_POSTER_IMAGE = require("../../assets/images/pokemon-30th-poster.webp");
@@ -22,6 +22,7 @@ export function CatalogProductCard({
           ? POKEMON_POSTER_IMAGE
           : undefined
       }
+      onAddToCart={() => addProductToCart(product)}
       name={product.name}
       price={product.price}
       store={product.store}

@@ -22,6 +22,7 @@ import type {
   NotificationPreferences,
 } from "./types";
 import { accountStyles } from "./styles";
+import { useTheme } from "../settings/ThemeProvider";
 
 type AccountInfoScreenProps = {
   account: AccountInfo;
@@ -57,6 +58,7 @@ export function AccountInfoScreen({
   onSavePreference,
   openAlertPreferences,
 }: AccountInfoScreenProps) {
+  const { theme } = useTheme();
   const [preferences, setPreferences] = useState<NotificationPreferences>(() =>
     normalizeNotificationPreferences(account.notificationPreferences),
   );
@@ -120,10 +122,12 @@ export function AccountInfoScreen({
   }
 
   return (
-    <SafeAreaView style={accountStyles.screen}>
+    <SafeAreaView
+      style={[accountStyles.screen, { backgroundColor: theme.background }]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={accountStyles.screen}
+        style={[accountStyles.screen, { backgroundColor: theme.background }]}
       >
         <ScrollView
           ref={scrollView}
@@ -131,17 +135,23 @@ export function AccountInfoScreen({
           keyboardShouldPersistTaps="handled"
         >
           {header}
-          <Text accessibilityRole="header" style={accountStyles.title}>
+          <Text
+            accessibilityRole="header"
+            style={[accountStyles.title, { color: theme.text }]}
+          >
             Account info
           </Text>
-          <Text style={accountStyles.subtitle}>
+          <Text style={[accountStyles.subtitle, { color: theme.mutedText }]}>
             Update your details and choose how you receive alerts.
           </Text>
 
-          <Text accessibilityRole="header" style={accountStyles.sectionTitle}>
+          <Text
+            accessibilityRole="header"
+            style={[accountStyles.sectionTitle, { color: theme.text }]}
+          >
             Profile
           </Text>
-          <Text style={accountStyles.helper}>
+          <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
             Profile edits save when you leave a field.
           </Text>
           <ProfileField
@@ -171,7 +181,7 @@ export function AccountInfoScreen({
             onSave={(email) => onSave({ email })}
           />
           {account.pendingEmail ? (
-            <Text style={accountStyles.helper}>
+            <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
               Confirm {account.pendingEmail} to use it for email alerts. Until
               then, alerts go to {account.verifiedEmail}.
             </Text>
@@ -192,16 +202,18 @@ export function AccountInfoScreen({
           <Text
             accessibilityRole="header"
             onLayout={scrollToAlerts}
-            style={accountStyles.sectionTitle}
+            style={[accountStyles.sectionTitle, { color: theme.text }]}
           >
             Alert preferences
           </Text>
-          <Text style={accountStyles.helper}>
+          <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
             Monitoring continues even when every alert is off.
           </Text>
           {alertRows.map(({ key, label }) => (
             <View key={key} style={accountStyles.alertRow}>
-              <Text style={accountStyles.alertLabel}>{label}</Text>
+              <Text style={[accountStyles.alertLabel, { color: theme.text }]}>
+                {label}
+              </Text>
               <Toggle
                 alertType={key}
                 channel="push"
@@ -217,7 +229,10 @@ export function AccountInfoScreen({
             </View>
           ))}
           {Object.values(preferenceStatus).includes("saving") ? (
-            <Text accessibilityLiveRegion="polite" style={accountStyles.helper}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[accountStyles.helper, { color: theme.mutedText }]}
+            >
               Saving alert preferences…
             </Text>
           ) : null}
@@ -227,7 +242,7 @@ export function AccountInfoScreen({
                 key={label}
                 accessibilityRole="alert"
                 accessibilityLiveRegion="polite"
-                style={accountStyles.validation}
+                style={[accountStyles.validation, { color: theme.text }]}
               >
                 {`Couldn’t save ${label}. Try again.`}
               </Text>
@@ -235,7 +250,7 @@ export function AccountInfoScreen({
           )}
           {account.pushAvailability === "unavailable" ? (
             <View style={accountStyles.availabilityNotice}>
-              <Text style={accountStyles.helper}>
+              <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
                 Push notifications are unavailable on this device.
               </Text>
               <Pressable
@@ -247,14 +262,14 @@ export function AccountInfoScreen({
                 }
                 style={accountStyles.settingsLink}
               >
-                <Text style={accountStyles.linkText}>
+                <Text style={[accountStyles.linkText, { color: theme.text }]}>
                   Open notification settings
                 </Text>
               </Pressable>
               {deviceSettingsError ? (
                 <Text
                   accessibilityLiveRegion="polite"
-                  style={accountStyles.helper}
+                  style={[accountStyles.helper, { color: theme.mutedText }]}
                 >
                   Open your device settings to enable notifications.
                 </Text>
@@ -284,11 +299,12 @@ function Toggle({
   onValueChange,
   preferences,
 }: ToggleProps) {
+  const { theme } = useTheme();
   const label = preferenceLabel(alertType, channel);
 
   return (
     <View style={accountStyles.toggleGroup}>
-      <Text style={accountStyles.toggleLabel}>
+      <Text style={[accountStyles.toggleLabel, { color: theme.mutedText }]}>
         {channel === "push" ? "Push" : "Email"}
       </Text>
       <Switch

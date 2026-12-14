@@ -57,6 +57,20 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Screenshot recognition
+
+The authenticated `POST /screenshot-recognition` endpoint accepts one to five
+multipart fields named `screenshots` (and retains the singular `screenshot`
+field for compatibility). It sends the images to Gemini in memory, combines
+visible information, and returns nullable product name, retailer, displayed
+price, availability, missing fields, and conflict/confirmation metadata.
+Uploaded images are not persisted by the API. Each image is limited to 10 MB;
+the request is limited to 45 MB total.
+
+Configure the backend-only `GEMINI_API_KEY` and optional `GEMINI_MODEL`
+environment variables. The default model is `gemini-3.1-flash-lite`. Never put
+the key in an `EXPO_PUBLIC_*` variable, mobile code, logs, or client responses.
+
 ## Product observation worker
 
 The worker is separate from the API and starts only when explicitly invoked. After building, configure `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for a test project or local Supabase instance, then run:
@@ -69,11 +83,11 @@ OBSERVATION_WORKER_ENABLED=true npm run start:observations
 
 Each cycle also processes up to 100 queued observations each for price and restock alerts, creating internal events and channel-level delivery records; it does not send notifications. Each offer requires a separately configured HTTPS source URL and exact variant. Numeric prices are deliberately not interpreted until their units are verified. Run only one worker instance: the current in-process overlap guard does not coordinate observation polling across instances. This process has not been adapted to Cloud Run's service lifecycle or deployed. Avoid using the production project until source approval and allowlisting, the migrations, offer setup, concurrent stock-snapshot behavior, multi-instance coordination, delivery, and deployment have been reviewed and tested.
 
-Price and restock alert creation are disabled by default while delivery is unfinished. `PRODUCT_ALERTS_ENABLED=true` is intended only for controlled local tests until those components are complete; creating an alert does not currently send a notification. The baseline and stock snapshot use a provisional 15-minute observation freshness limit. Restock creation returns HTTP 409 when a fresh eligible store is already in stock and `confirmInStock` is false; after the user confirms, submit the request with `confirmInStock` true. An omitted `storeIds` means all eligible stores.
+Price and restock alert creation are disabled by default. `PRODUCT_ALERTS_ENABLED=true` is intended only for controlled local tests until those components are complete; delivery requires an eligible event and the separately enabled push worker. The baseline and stock snapshot use a provisional 15-minute observation freshness limit. Restock creation returns HTTP 409 when a fresh eligible store is already in stock and `confirmInStock` is false; after the user confirms, submit the request with `confirmInStock` true. An omitted `storeIds` means all eligible stores.
 
 Authenticated clients can call `GET /product-alerts/:productId/stores` to list up to 100 configured stores for a product, excluding the signed-in user's blacklist. The existing product responses include a `catalogId` for this lookup while retaining their existing `id`. Mobile alert creation is connected behind a disabled-by-default flag.
 
-`GET` and `PUT /product-alerts/preferences/quiet-hours` read and replace per-channel quiet-hour settings for the authenticated user. Times are minutes since midnight in the supplied IANA time zone; each channel must provide either both distinct endpoints or two null values. These settings are stored but are not yet applied to delivery.
+`GET` and `PUT /product-alerts/preferences/quiet-hours` read and replace per-channel quiet-hour settings for the authenticated user. Times are minutes since midnight in the supplied IANA time zone; each channel must provide either both distinct endpoints or two null values. The push worker checks push quiet hours before sending. Email and SMS schedules are stored for those channels.
 
 ## Deployment
 

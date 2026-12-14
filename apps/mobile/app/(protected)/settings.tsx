@@ -10,7 +10,10 @@ export default function SettingsRoute() {
   return (
     <SettingsScreen
       logoutPending={logoutState === "pending"}
-      navigation={{ replace: (route) => router.replace(route as never) }}
+      navigation={{
+        push: (route) => router.push(`/(protected)${route}` as never),
+        replace: (route) => router.replace(route as never),
+      }}
       onAccountInfo={() => router.push("/(protected)/account")}
       onNotifications={() =>
         router.push({

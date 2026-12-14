@@ -14,7 +14,10 @@ export default function AccountRoute() {
     <AccountInfoContainer
       header={
         <AuthenticatedHeader
-          navigation={{ replace: (route) => router.replace(route as never) }}
+          navigation={{
+            push: (route) => router.push(`/(protected)${route}` as never),
+            replace: (route) => router.replace(route as never),
+          }}
           onMenuOpen={Keyboard.dismiss}
           onLogout={async () => {
             await logout();

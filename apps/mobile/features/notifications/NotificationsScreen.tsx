@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { useEffect, useState } from "react";
 import {
   Pressable,
@@ -9,6 +10,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NotificationAlert } from "../api/notificationClient";
+import {
+  AuthenticatedHeader,
+  type AuthenticatedNavigation,
+} from "../navigation/AuthenticatedHeader";
 
 export type PriceAlert = NotificationAlert;
 
@@ -18,6 +23,8 @@ type NotificationsScreenProps = {
   onManageQuietHours?: () => void;
   onManageSavedAlerts?: () => void;
   onToggleAlert: (id: string, enabled: boolean) => Promise<void>;
+  navigation?: AuthenticatedNavigation;
+  onLogout?: () => void | Promise<void>;
 };
 
 export function NotificationsScreen({
@@ -26,7 +33,10 @@ export function NotificationsScreen({
   onManageQuietHours,
   onManageSavedAlerts,
   onToggleAlert,
+  navigation,
+  onLogout,
 }: NotificationsScreenProps) {
+  const styles = createStyles(useTheme().theme);
   const [priceAlerts, setPriceAlerts] = useState(alerts);
   const [toggleError, setToggleError] = useState("");
 
@@ -62,6 +72,7 @@ export function NotificationsScreen({
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
+        <AuthenticatedHeader navigation={navigation} onLogout={onLogout} />
         <Text accessibilityRole="header" style={styles.title}>
           Product alerts
         </Text>
@@ -179,65 +190,85 @@ export function NotificationsScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#000" },
-  content: { padding: 20, paddingBottom: 40 },
-  title: { color: "#fff", fontSize: 30, fontWeight: "700", marginBottom: 8 },
-  subtitle: { color: "#aaa", fontSize: 16, lineHeight: 22, marginBottom: 32 },
-  section: { marginBottom: 32 },
-  sectionTitle: {
-    color: "#fff",
-    fontSize: 21,
-    fontWeight: "600",
-    marginBottom: 14,
-  },
-  alertCard: {
-    alignItems: "center",
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    flexDirection: "row",
-    marginBottom: 12,
-    padding: 16,
-  },
-  alertContent: { flex: 1, paddingRight: 12 },
-  productName: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  retailer: { color: "#aaa", fontSize: 14, marginBottom: 10 },
-  priceChange: { color: "#fff", fontSize: 15, lineHeight: 21, marginBottom: 4 },
-  targetPrice: { color: "#79DCA0", fontSize: 14, fontWeight: "600" },
-  errorText: { color: "#FFB4AB", fontSize: 14, marginTop: 12 },
-  emptyCard: {
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 22,
-  },
-  emptyTitle: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "600",
-    marginBottom: 6,
-  },
-  emptyText: { color: "#aaa", fontSize: 15, lineHeight: 21 },
-  preferencesLink: {
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 16,
-  },
-  preferencesLinkText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-  preferencesLinkDescription: { color: "#aaa", fontSize: 14, lineHeight: 20 },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.background },
+    content: { padding: 20, paddingBottom: 40 },
+    title: {
+      color: theme.text,
+      fontSize: 30,
+      fontWeight: "700",
+      marginBottom: 8,
+    },
+    subtitle: {
+      color: theme.mutedText,
+      fontSize: 16,
+      lineHeight: 22,
+      marginBottom: 32,
+    },
+    section: { marginBottom: 32 },
+    sectionTitle: {
+      color: theme.text,
+      fontSize: 21,
+      fontWeight: "600",
+      marginBottom: 14,
+    },
+    alertCard: {
+      alignItems: "center",
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      flexDirection: "row",
+      marginBottom: 12,
+      padding: 16,
+    },
+    alertContent: { flex: 1, paddingRight: 12 },
+    productName: {
+      color: theme.text,
+      fontSize: 17,
+      fontWeight: "600",
+      marginBottom: 4,
+    },
+    retailer: { color: theme.mutedText, fontSize: 14, marginBottom: 10 },
+    priceChange: {
+      color: theme.text,
+      fontSize: 15,
+      lineHeight: 21,
+      marginBottom: 4,
+    },
+    targetPrice: { color: "#79DCA0", fontSize: 14, fontWeight: "600" },
+    emptyCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      padding: 22,
+    },
+    emptyTitle: {
+      color: theme.text,
+      fontSize: 17,
+      fontWeight: "600",
+      marginBottom: 6,
+    },
+    emptyText: { color: theme.mutedText, fontSize: 15, lineHeight: 21 },
+    errorText: { color: "#FFB4AB", fontSize: 14, marginTop: 12 },
+    preferencesLink: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      padding: 16,
+    },
+    preferencesLinkText: {
+      color: theme.text,
+      fontSize: 16,
+      fontWeight: "600",
+      marginBottom: 4,
+    },
+    preferencesLinkDescription: {
+      color: theme.mutedText,
+      fontSize: 14,
+      lineHeight: 20,
+    },
+  });

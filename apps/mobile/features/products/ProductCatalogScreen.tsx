@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { useState } from "react";
 import {
   Pressable,
@@ -39,6 +40,7 @@ export function ProductCatalogScreen({
   onLogout,
   onCreateAlert,
 }: ProductCatalogScreenProps) {
+  const styles = createStyles(useTheme().theme);
   const [search, setSearch] = useState("");
   const { result, retry, pending, updateWatch, watchError } = useProductCatalog(
     { active },
@@ -120,38 +122,44 @@ export function ProductCatalogScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  alertButton: {
-    alignSelf: "flex-start",
-    paddingVertical: 12,
-    paddingHorizontal: 4,
-  },
-  alertButtonText: { color: "#79DCA0", fontSize: 15, fontWeight: "600" },
-  error: { color: "#ffb4ab" },
-  screen: { flex: 1, backgroundColor: "#000" },
-  content: { padding: 20, paddingBottom: 32 },
-  title: { color: "#fff", fontSize: 30, fontWeight: "700" },
-  subtitle: { color: "#aaa", fontSize: 15, lineHeight: 22, marginTop: 8 },
-  searchInput: {
-    backgroundColor: "#161616",
-    borderColor: "#3a3a3a",
-    borderRadius: 10,
-    borderWidth: 1,
-    color: "#fff",
-    fontSize: 16,
-    marginTop: 24,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  productList: { gap: 12, marginTop: 20 },
-  emptyCard: {
-    alignItems: "center",
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 24,
-  },
-  emptyTitle: { color: "#fff", fontSize: 17, fontWeight: "600" },
-  emptyText: { color: "#aaa", fontSize: 14, marginTop: 6 },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    alertButton: {
+      alignSelf: "flex-start",
+      paddingVertical: 12,
+      paddingHorizontal: 4,
+    },
+    alertButtonText: { color: "#79DCA0", fontSize: 15, fontWeight: "600" },
+    error: { color: "#ffb4ab" },
+    screen: { flex: 1, backgroundColor: theme.background },
+    content: { padding: 20, paddingBottom: 32 },
+    title: { color: theme.text, fontSize: 30, fontWeight: "700" },
+    subtitle: {
+      color: theme.mutedText,
+      fontSize: 15,
+      lineHeight: 22,
+      marginTop: 8,
+    },
+    searchInput: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 10,
+      borderWidth: 1,
+      color: theme.text,
+      fontSize: 16,
+      marginTop: 24,
+      paddingHorizontal: 14,
+      paddingVertical: 13,
+    },
+    productList: { gap: 12, marginTop: 20 },
+    emptyCard: {
+      alignItems: "center",
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      padding: 24,
+    },
+    emptyTitle: { color: theme.text, fontSize: 17, fontWeight: "600" },
+    emptyText: { color: theme.mutedText, fontSize: 14, marginTop: 6 },
+  });

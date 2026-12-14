@@ -17,6 +17,7 @@ import {
 import { AccountInfoScreen } from "./AccountInfoScreen";
 import { getPushAvailability } from "./pushAvailability";
 import { accountStyles } from "./styles";
+import { useTheme } from "../settings/ThemeProvider";
 import type { AccountInfo, AccountProfileChanges } from "./types";
 
 type State =
@@ -35,6 +36,7 @@ export function AccountInfoContainer({
   openAlertPreferences?: boolean;
   getPushAvailability?: () => Promise<AccountInfo["pushAvailability"]>;
 }) {
+  const { theme } = useTheme();
   const [state, setState] = useState<State>({ status: "loading" });
   const unauthorizedRef = useRef(onUnauthorized);
   unauthorizedRef.current = onUnauthorized;
@@ -107,24 +109,35 @@ export function AccountInfoContainer({
 
   if (state.status !== "ready") {
     return (
-      <SafeAreaView style={accountStyles.screen}>
+      <SafeAreaView
+        style={[accountStyles.screen, { backgroundColor: theme.background }]}
+      >
         <View style={accountStyles.content}>
           {header}
           {state.status === "loading" ? (
             <ActivityIndicator accessibilityLabel="Loading account" />
           ) : (
             <>
-              <Text style={accountStyles.helper}>
-                {state.kind === "network"
-                  ? "Unable to connect. Try again."
-                  : "We couldn't load your account. Try again."}
+              <Text style={[accountStyles.helper, { color: theme.mutedText }]}>
+                {state.kind === "configuration"
+                  ? "The account service is not configured. Set EXPO_PUBLIC_API_URL and restart Expo."
+                  : state.kind === "network"
+                    ? "Unable to connect to the account service. Make sure the NestJS backend is running, then try again."
+                    : "The account service returned an error. Try again."}
               </Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void load()}
-                style={accountStyles.button}
+                style={[accountStyles.button, { backgroundColor: theme.text }]}
               >
-                <Text style={accountStyles.buttonText}>Retry</Text>
+                <Text
+                  style={[
+                    accountStyles.buttonText,
+                    { color: theme.background },
+                  ]}
+                >
+                  Retry
+                </Text>
               </Pressable>
             </>
           )}

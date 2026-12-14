@@ -102,6 +102,20 @@ describe("push registration", () => {
     expect(await registerPushDevice("session", true)).toBe("error");
   });
 
+  it("allows sign-out on platforms that cannot register an Android push device", async () => {
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    try {
+      expect(await unregisterPushDevice("session")).toBe(true);
+      expect(SecureStore.getItemAsync).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        value: "android",
+        configurable: true,
+      });
+    }
+  });
+
   it("removes only an existing device association without creating one", async () => {
     (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(
       "11111111-1111-4111-8111-111111111111",
