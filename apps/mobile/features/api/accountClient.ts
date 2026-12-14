@@ -42,6 +42,15 @@ const MAX_PREFERENCE_ATTEMPTS = 4;
 const pendingPreferenceSaves = new Map<string, Map<string, Promise<void>>>();
 let preferenceRegistration: Promise<unknown> = Promise.resolve();
 
+function isInvalidSessionError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error.status === 401 || error.status === 403)
+  );
+}
+
 async function readSession() {
   if (!supabase) return null;
   const { data } = await withTimeout(
@@ -83,14 +92,27 @@ async function request<T = void>(
           data: (readBody ? await res.json() : undefined) as T,
         };
 
+      if (res.status === 401) {
+        const { data, error } = await supabase!.auth.getUser(token);
+        return {
+          ok: false,
+          failure: {
+            kind: error
+              ? isInvalidSessionError(error)
+                ? "unauthorized"
+                : "network"
+              : data.user
+                ? "unknown"
+                : "unauthorized",
+          },
+        };
+      }
       const kind: FailureKind =
-        res.status === 401
-          ? "unauthorized"
-          : res.status === 409
-            ? "conflict"
-            : res.status === 400 || res.status === 422
-              ? "validation"
-              : "unknown";
+        res.status === 409
+          ? "conflict"
+          : res.status === 400 || res.status === 422
+            ? "validation"
+            : "unknown";
       return { ok: false, failure: { kind } };
     }
 
@@ -144,7 +166,13 @@ export async function loadAccount(): Promise<
       "Session lookup timed out.",
     );
     if (error || !data.user) {
-      return { ok: false, failure: { kind: "unauthorized" } };
+      return {
+        ok: false,
+        failure: {
+          kind:
+            !error || isInvalidSessionError(error) ? "unauthorized" : "network",
+        },
+      };
     }
 
     const verifiedEmail = data.user.email ?? "";

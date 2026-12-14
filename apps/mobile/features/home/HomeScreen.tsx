@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -6,13 +7,14 @@ import {
   type AuthenticatedNavigation,
 } from "../navigation/AuthenticatedHeader";
 import { CatalogProductCard } from "../products/CatalogProductCard";
-import { ProductCard } from "../products/ProductCard";
+import { addProductToCart, ProductCard } from "../products/ProductCard";
 import { ProductCatalogStatus } from "../products/ProductCatalogStatus";
 import {
   orderRecommendedProducts,
   useProductCatalog,
 } from "../products/useProductCatalog";
 
+import { useLocalWatchedItems } from "../watched-items/watchedItemsStore";
 import { useWatchedItems } from "../watched-items/WatchedItemsContext";
 
 type HomeScreenProps = {
@@ -34,12 +36,14 @@ export function HomeScreen({
   onOpenWatchedItems = () => undefined,
   onOpenPopularProducts = () => undefined,
 }: HomeScreenProps) {
+  const styles = createStyles(useTheme().theme);
   const { result, retry } = useProductCatalog({
     active,
     refreshWatchedStock: true,
   });
   const products = result?.ok ? result.data : [];
   const savedLinks = useWatchedItems()?.items ?? [];
+  const localItems = useLocalWatchedItems();
   const watchedProducts = products.filter((product) => product.watched);
 
   return (
@@ -74,7 +78,9 @@ export function HomeScreen({
             </Pressable>
           </View>
 
-          {watchedProducts.length > 0 || savedLinks.length > 0 ? (
+          {watchedProducts.length > 0 ||
+          savedLinks.length > 0 ||
+          localItems.length > 0 ? (
             <View style={styles.watchedList}>
               {watchedProducts.map((product) => (
                 <CatalogProductCard key={product.id} product={product} />
@@ -87,6 +93,26 @@ export function HomeScreen({
                   price={item.currentPrice}
                   targetPrice={item.targetPrice}
                   imageUrl={item.imageUrl}
+                  onAddToCart={() =>
+                    addProductToCart({
+                      ...item,
+                      price: item.currentPrice,
+                      productUrl: item.sourceUrl,
+                    })
+                  }
+                />
+              ))}
+              {localItems.slice(0, 2).map((item) => (
+                <ProductCard
+                  key={item.id}
+                  name={item.name}
+                  store={item.store}
+                  price={item.currentPrice}
+                  targetPrice={item.targetPrice}
+                  imageUrl={item.screenshotUri}
+                  onAddToCart={() =>
+                    addProductToCart({ ...item, price: item.currentPrice })
+                  }
                 />
               ))}
             </View>
@@ -145,57 +171,58 @@ export function HomeScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: "#000",
-  },
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: theme.background,
+    },
 
-  content: {
-    padding: 20,
-  },
+    content: {
+      padding: 20,
+    },
 
-  title: {
-    color: "#fff",
-    fontSize: 30,
-    fontWeight: "700",
-    marginBottom: 28,
-  },
+    title: {
+      color: theme.text,
+      fontSize: 30,
+      fontWeight: "700",
+      marginBottom: 28,
+    },
 
-  section: {
-    marginBottom: 32,
-  },
+    section: {
+      marginBottom: 32,
+    },
 
-  sectionTitle: {
-    color: "#fff",
-    fontSize: 21,
-    fontWeight: "600",
-  },
+    sectionTitle: {
+      color: theme.text,
+      fontSize: 21,
+      fontWeight: "600",
+    },
 
-  sectionHeader: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 14,
-  },
+    sectionHeader: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 14,
+    },
 
-  sectionAction: {
-    color: "#79DCA0",
-    fontSize: 14,
-    fontWeight: "600",
-  },
+    sectionAction: {
+      color: "#79DCA0",
+      fontSize: 14,
+      fontWeight: "600",
+    },
 
-  emptyText: {
-    color: "#aaa",
-    fontSize: 15,
-  },
+    emptyText: {
+      color: theme.mutedText,
+      fontSize: 15,
+    },
 
-  watchedList: {
-    gap: 12,
-  },
+    watchedList: {
+      gap: 12,
+    },
 
-  productRow: {
-    flexDirection: "row",
-    gap: 14,
-  },
-});
+    productRow: {
+      flexDirection: "row",
+      gap: 14,
+    },
+  });

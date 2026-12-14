@@ -12,8 +12,29 @@ jest.mock("expo-device", () => ({ isDevice: true }));
 const device = jest.requireMock<typeof import("expo-device")>("expo-device");
 
 describe("readApiUrl", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("routes the local NestJS API to the Android emulator host", () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    jest.replaceProperty(device, "isDevice", false);
+    expect(
+      readApiUrl({
+        NODE_ENV: "development",
+        EXPO_PUBLIC_API_URL: "http://localhost:3000/",
+      }),
+    ).toBe("http://10.0.2.2:3000");
+  });
+
   it("requires the API URL", () => {
     expect(() => readApiUrl({})).toThrow("Missing EXPO_PUBLIC_API_URL.");
+  });
+
+  it("still requires the API URL in development", () => {
+    expect(() => readApiUrl({ NODE_ENV: "development" })).toThrow(
+      "Missing EXPO_PUBLIC_API_URL.",
+    );
   });
 
   it("allows HTTPS API URLs and removes trailing slashes", () => {

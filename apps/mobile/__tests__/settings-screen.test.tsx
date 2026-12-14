@@ -1,3 +1,8 @@
+import { ThemeProvider } from "../features/settings/ThemeProvider";
+import {
+  getSettingsPreferences,
+  resetSettingsPreferencesForTests,
+} from "../features/settings/settingsPreferences";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { describe, expect, it, jest } from "@jest/globals";
 import { Alert } from "react-native";
@@ -5,6 +10,7 @@ import { Alert } from "react-native";
 import { SettingsScreen } from "../features/settings/SettingsScreen";
 
 describe("SettingsScreen", () => {
+  afterEach(resetSettingsPreferencesForTests);
   it("renders the account and session actions", async () => {
     const screen = await render(
       <SettingsScreen
@@ -87,5 +93,34 @@ describe("SettingsScreen", () => {
     await fireEvent.press(logoutButton);
 
     expect(onLogout).not.toHaveBeenCalled();
+  });
+  it("persists appearance and shopping preferences and validates the price", async () => {
+    const view = await render(
+      <ThemeProvider>
+        <SettingsScreen />
+      </ThemeProvider>,
+    );
+    await fireEvent.press(view.getByRole("radio", { name: "Light Mode" }));
+    await fireEvent(
+      view.getByRole("switch", { name: "Auto-fill Checkout" }),
+      "valueChange",
+      true,
+    );
+    const price = view.getByLabelText("Default maximum purchase price");
+    const save = view.getByRole("button", {
+      name: "Save shopping preferences",
+    });
+    await fireEvent.changeText(price, "-5");
+    await fireEvent.press(save);
+    expect(
+      view.getByText("Enter a valid maximum purchase price."),
+    ).toBeTruthy();
+    await fireEvent.changeText(price, "125");
+    await fireEvent.press(save);
+    expect(getSettingsPreferences()).toMatchObject({
+      theme: "light",
+      autoFillCheckout: true,
+      maximumPurchasePrice: "125",
+    });
   });
 });

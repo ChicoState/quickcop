@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { StyleSheet, Switch, Text, View } from "react-native";
 import type { Product } from "../api/productsClient";
 
@@ -10,6 +11,7 @@ export function ProductWatchSwitch({
   disabled: boolean;
   onChange: (id: string, watched: boolean) => Promise<void>;
 }) {
+  const styles = createStyles(useTheme().theme);
   return (
     <View style={styles.control}>
       <Text style={styles.label}>Watch</Text>
@@ -23,11 +25,12 @@ export function ProductWatchSwitch({
   );
 }
 
-const styles = StyleSheet.create({
-  control: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-  label: { color: "#ccc", fontSize: 14 },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    control: {
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "flex-end",
+    },
+    label: { color: theme.mutedText, fontSize: 14 },
+  });

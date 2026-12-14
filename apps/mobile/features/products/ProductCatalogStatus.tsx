@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { Result } from "../api/accountClient";
@@ -10,6 +11,7 @@ export function ProductCatalogStatus({
   result: Result<Product[]> | null;
   onRetry: () => void;
 }) {
+  const styles = createStyles(useTheme().theme);
   if (result?.ok && result.data.length > 0) return null;
 
   const message = !result
@@ -36,8 +38,9 @@ export function ProductCatalogStatus({
   );
 }
 
-const styles = StyleSheet.create({
-  message: { color: "#aaa", fontSize: 15 },
-  retry: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44 },
-  retryLabel: { color: "#79DCA0", fontSize: 14, fontWeight: "600" },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    message: { color: theme.mutedText, fontSize: 15 },
+    retry: { alignSelf: "flex-start", justifyContent: "center", minHeight: 44 },
+    retryLabel: { color: "#79DCA0", fontSize: 14, fontWeight: "600" },
+  });

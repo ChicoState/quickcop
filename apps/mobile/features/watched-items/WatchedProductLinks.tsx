@@ -1,3 +1,4 @@
+import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { useRef, useState } from "react";
 
 import {
@@ -14,14 +15,18 @@ import {
   type ProductPreview,
 } from "../api/productPreviewClient";
 import type { NewWatchedItem } from "../api/watchedItemsClient";
-import { ProductCard } from "../products/ProductCard";
+import type { AuthenticatedNavigation } from "../navigation/AuthenticatedHeader";
+import { addProductToCart, ProductCard } from "../products/ProductCard";
 import { useWatchedItems } from "./WatchedItemsContext";
 
 export function WatchedProductLinks({
   previewProduct = requestProductPreview,
+  navigation,
 }: {
+  navigation?: AuthenticatedNavigation;
   previewProduct?: (url: string) => Promise<ProductPreview>;
 }) {
+  const styles = createStyles(useTheme().theme);
   const sharedItems = useWatchedItems();
   const [isSaving, setIsSaving] = useState(false);
   const writeInProgress = useRef(false);
@@ -224,11 +229,31 @@ export function WatchedProductLinks({
               <ProductCard
                 imageUrl={item.imageUrl}
                 name={item.name}
+                onAddToCart={() =>
+                  addProductToCart({
+                    ...item,
+                    price: item.currentPrice,
+                    productUrl: item.sourceUrl,
+                  })
+                }
                 price={item.currentPrice}
                 store={item.store}
                 targetPrice={item.targetPrice}
               />
               <View style={styles.itemActions}>
+                {navigation && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View details for ${item.name}`}
+                    onPress={() =>
+                      (navigation.push ?? navigation.replace)(
+                        `/watched-items/${encodeURIComponent(item.id)}`,
+                      )
+                    }
+                  >
+                    <Text style={styles.addButtonText}>Details</Text>
+                  </Pressable>
+                )}
                 <View style={styles.alertControl}>
                   <Text style={styles.alertLabel}>Price alert</Text>
                   <Switch
@@ -284,93 +309,98 @@ function storeName(sourceUrl: string) {
   }
 }
 
-const styles = StyleSheet.create({
-  section: { marginBottom: 24 },
-  headingRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  title: { color: "#fff", fontSize: 21, fontWeight: "600" },
-  addButton: {
-    alignSelf: "flex-start",
-    backgroundColor: "#2E8B57",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  addButtonText: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  formCard: {
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 20,
-    padding: 16,
-  },
-  formTitle: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 14,
-  },
-  input: {
-    borderColor: "#444",
-    borderRadius: 8,
-    borderWidth: 1,
-    color: "#fff",
-    fontSize: 16,
-    marginBottom: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  previewButton: {
-    alignSelf: "flex-start",
-    backgroundColor: "#2b2b2b",
-    borderRadius: 8,
-    marginBottom: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  previewButtonText: { color: "#fff", fontSize: 14, fontWeight: "600" },
-  errorText: { color: "#ff9999", fontSize: 14, marginBottom: 12 },
-  previewCard: {
-    backgroundColor: "#202020",
-    borderRadius: 8,
-    marginBottom: 12,
-    padding: 12,
-  },
-  previewName: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  previewPrice: { color: "#aaa", fontSize: 14, marginTop: 4 },
-  formActions: { flexDirection: "row", gap: 12, justifyContent: "flex-end" },
-  cancelButton: { paddingHorizontal: 14, paddingVertical: 12 },
-  cancelButtonText: { color: "#aaa", fontSize: 15, fontWeight: "600" },
-  watchButton: {
-    backgroundColor: "#2E8B57",
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  watchButtonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  items: { gap: 12 },
-  itemActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-  },
-  alertControl: { alignItems: "center", flexDirection: "row", gap: 8 },
-  alertLabel: { color: "#aaa", fontSize: 14 },
-  unwatchButtonText: { color: "#ff7777", fontSize: 14, fontWeight: "600" },
-  emptyCard: {
-    backgroundColor: "#161616",
-    borderColor: "#2b2b2b",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 22,
-  },
-  emptyText: { color: "#aaa", fontSize: 15, lineHeight: 21 },
-});
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    section: { marginBottom: 24 },
+    headingRow: {
+      alignItems: "center",
+      flexDirection: "row",
+      gap: 12,
+      justifyContent: "space-between",
+      marginBottom: 12,
+    },
+    title: { color: theme.text, fontSize: 21, fontWeight: "600" },
+    addButton: {
+      alignSelf: "flex-start",
+      backgroundColor: "#2E8B57",
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    addButtonText: { color: "#fff", fontSize: 14, fontWeight: "700" },
+    formCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      marginBottom: 20,
+      padding: 16,
+    },
+    formTitle: {
+      color: theme.text,
+      fontSize: 18,
+      fontWeight: "600",
+      marginBottom: 14,
+    },
+    input: {
+      borderColor: theme.border,
+      borderRadius: 8,
+      borderWidth: 1,
+      color: theme.text,
+      fontSize: 16,
+      marginBottom: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+    },
+    previewButton: {
+      alignSelf: "flex-start",
+      backgroundColor: theme.border,
+      borderRadius: 8,
+      marginBottom: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+    },
+    previewButtonText: { color: "#fff", fontSize: 14, fontWeight: "600" },
+    errorText: { color: "#ff9999", fontSize: 14, marginBottom: 12 },
+    previewCard: {
+      backgroundColor: theme.surface,
+      borderRadius: 8,
+      marginBottom: 12,
+      padding: 12,
+    },
+    previewName: { color: theme.text, fontSize: 16, fontWeight: "600" },
+    previewPrice: { color: theme.mutedText, fontSize: 14, marginTop: 4 },
+    formActions: { flexDirection: "row", gap: 12, justifyContent: "flex-end" },
+    cancelButton: { paddingHorizontal: 14, paddingVertical: 12 },
+    cancelButtonText: {
+      color: theme.mutedText,
+      fontSize: 15,
+      fontWeight: "600",
+    },
+    watchButton: {
+      backgroundColor: "#2E8B57",
+      borderRadius: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    watchButtonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
+    items: { gap: 12 },
+    itemActions: {
+      alignItems: "center",
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      paddingHorizontal: 12,
+    },
+    alertControl: { alignItems: "center", flexDirection: "row", gap: 8 },
+    alertLabel: { color: theme.mutedText, fontSize: 14 },
+    unwatchButtonText: { color: "#ff7777", fontSize: 14, fontWeight: "600" },
+    emptyCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      borderRadius: 12,
+      borderWidth: 1,
+      padding: 22,
+    },
+    emptyText: { color: theme.mutedText, fontSize: 15, lineHeight: 21 },
+  });

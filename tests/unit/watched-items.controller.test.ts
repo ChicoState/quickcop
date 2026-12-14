@@ -23,6 +23,7 @@ const row = {
   target_price: "$12.00",
   alert_enabled: true,
   image_url: null,
+  source_url: item.sourceUrl,
   created_at: "2026-12-07T12:00:00Z",
 };
 
@@ -48,7 +49,11 @@ it("uses the verified caller when saving and listing watched products", async ()
     controller.save(account, { ...item, user_id: "second-account" }),
   ).resolves.toMatchObject({ id: row.id, name: item.name });
   await expect(controller.list(account)).resolves.toEqual([
-    expect.objectContaining({ id: row.id, name: item.name }),
+    expect.objectContaining({
+      id: row.id,
+      name: item.name,
+      sourceUrl: item.sourceUrl,
+    }),
   ]);
   await expect(controller.list(secondAccount)).resolves.toEqual([]);
 

@@ -1,3 +1,7 @@
+import {
+  addWatchedItem,
+  resetWatchedItemsForTests,
+} from "../features/watched-items/watchedItemsStore";
 import { fireEvent, render, within } from "@testing-library/react-native";
 
 import {
@@ -38,6 +42,7 @@ const product = {
 };
 
 describe("WatchedItemsScreen", () => {
+  afterEach(resetWatchedItemsForTests);
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(loadProducts).mockResolvedValue({ ok: true, data: [product] });
@@ -185,5 +190,52 @@ describe("WatchedItemsScreen", () => {
       screen.getByRole("switch", { name: "Watch Signature Hoodie" }).props
         .value,
     ).toBe(true);
+  });
+  it("opens details for a screenshot item from the device list", async () => {
+    addWatchedItem({
+      id: "screenshot-1",
+      name: "Screenshot product",
+      store: "Shop",
+      currentPrice: "$49.99",
+      targetPrice: "$40.00",
+      alertEnabled: true,
+      screenshotUri: "file:///product.png",
+    });
+    const push = jest.fn();
+    const screen = await render(
+      <WatchedItemsScreen navigation={{ replace: jest.fn(), push }} />,
+    );
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "View details for Screenshot product",
+      }),
+    );
+    expect(push).toHaveBeenCalledWith("/watched-items/screenshot-1");
+  });
+  it("adds an item with a target price and removes it locally", async () => {
+    const screen = await render(<WatchedItemsScreen />);
+
+    expect(screen.getByText("No device items yet")).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Add manual item" }),
+    );
+    await fireEvent.changeText(
+      screen.getByLabelText("Product name"),
+      "LEGO Star Wars Set",
+    );
+    await fireEvent.changeText(screen.getByLabelText("Store"), "Amazon");
+    await fireEvent.changeText(screen.getByLabelText("Current price"), "69.99");
+    await fireEvent.changeText(screen.getByLabelText("Target price"), "59.99");
+    await fireEvent.press(screen.getByRole("button", { name: "Watch item" }));
+
+    expect(screen.getByText("LEGO Star Wars Set")).toBeTruthy();
+    expect(screen.getByText("Target price: $59.99")).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Unwatch LEGO Star Wars Set" }),
+    );
+
+    expect(screen.getByText("No device items yet")).toBeTruthy();
   });
 });

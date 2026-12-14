@@ -3,6 +3,7 @@ import { Text, TextInput, View } from "react-native";
 
 import { AccountSaveError } from "../api/accountClient";
 import { accountStyles } from "./styles";
+import { useTheme } from "../settings/ThemeProvider";
 
 type ProfileFieldProps = Pick<
   ComponentProps<typeof TextInput>,
@@ -25,6 +26,7 @@ export function ProfileField({
   successMessage = "Changes saved.",
   ...inputProps
 }: ProfileFieldProps) {
+  const { theme } = useTheme();
   const [value, setValue] = useState(initialValue);
   const [status, setStatus] = useState<{
     message: string;
@@ -74,7 +76,7 @@ export function ProfileField({
 
   return (
     <View style={accountStyles.inputGroup}>
-      <Text style={accountStyles.label}>{label}</Text>
+      <Text style={[accountStyles.label, { color: theme.text }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         editable={status?.kind !== "saving"}
@@ -89,7 +91,10 @@ export function ProfileField({
         placeholderTextColor="#7A7A7A"
         returnKeyType="done"
         submitBehavior="blurAndSubmit"
-        style={accountStyles.input}
+        style={[
+          accountStyles.input,
+          { color: theme.text, borderBottomColor: theme.border },
+        ]}
         value={value}
         {...inputProps}
       />
@@ -99,8 +104,8 @@ export function ProfileField({
           accessibilityRole={status.kind === "error" ? "alert" : undefined}
           style={
             status.kind === "error"
-              ? accountStyles.validation
-              : accountStyles.helper
+              ? [accountStyles.validation, { color: theme.text }]
+              : [accountStyles.helper, { color: theme.mutedText }]
           }
         >
           {status.message}

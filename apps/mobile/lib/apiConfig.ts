@@ -23,12 +23,11 @@ export function readWebScraperUrl(
     EXPO_PUBLIC_WEB_SCRAPER_URL: process.env.EXPO_PUBLIC_WEB_SCRAPER_URL,
   },
 ): string {
-  const url = readServiceUrl("EXPO_PUBLIC_WEB_SCRAPER_URL", environment);
-  if (
-    environment.NODE_ENV === "development" &&
-    Platform.OS === "android" &&
-    !isDevice
-  ) {
+  return readServiceUrl("EXPO_PUBLIC_WEB_SCRAPER_URL", environment);
+}
+
+function emulatorUrl(url: string, nodeEnv: string | undefined) {
+  if (nodeEnv === "development" && Platform.OS === "android" && !isDevice) {
     // The Android Studio emulator exposes the host loopback at 10.0.2.2.
     return url.replace(
       /^http:\/\/(?:localhost|127\.0\.0\.1)(?=[:/?#]|$)/i,
@@ -73,5 +72,5 @@ function readServiceUrl(
     );
   }
 
-  return rawUrl.replace(/\/+$/, "");
+  return emulatorUrl(rawUrl.replace(/\/+$/, ""), environment.NODE_ENV);
 }

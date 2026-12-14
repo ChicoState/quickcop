@@ -1,3 +1,4 @@
+import { getCartItems, resetCartForTests } from "../features/cart/cartStore";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Image } from "expo-image";
 
@@ -42,6 +43,7 @@ import { loadProducts } from "../features/api/productsClient";
 import { PopularProductsScreen } from "../features/popular-products/PopularProductsScreen";
 
 describe("PopularProductsScreen", () => {
+  afterEach(resetCartForTests);
   beforeEach(() => {
     jest.mocked(Image).mockClear();
   });
@@ -97,5 +99,22 @@ describe("PopularProductsScreen", () => {
       expect(screen.getByText("Out of Stock")).toBeTruthy();
       expect(screen.getByText("$54.97")).toBeTruthy();
     });
+  });
+  it("adds a popular product to the cart", async () => {
+    const screen = await render(<PopularProductsScreen />);
+
+    await fireEvent.press(
+      await screen.findByRole("button", {
+        name: "Add Nintendo Switch 2 to cart",
+      }),
+    );
+
+    expect(getCartItems()).toEqual([
+      expect.objectContaining({
+        name: "Nintendo Switch 2",
+        retailer: "Target",
+        price: 449.99,
+      }),
+    ]);
   });
 });

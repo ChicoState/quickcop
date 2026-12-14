@@ -1,13 +1,27 @@
 import { useRouter } from "expo-router";
 
+import { useAuth } from "../../features/auth/AuthProvider";
 import { NotificationsContainer } from "../../features/notifications/NotificationsContainer";
 
 export default function NotificationsRoute() {
   const router = useRouter();
+  const { logout } = useAuth();
 
   return (
     <NotificationsContainer
-      onManageDeliveryPreferences={() => router.push("/(protected)/account")}
+      onManageDeliveryPreferences={() =>
+        router.push({
+          pathname: "/(protected)/account",
+          params: { section: "alerts" },
+        })
+      }
+      onLogout={async () => {
+        await logout();
+      }}
+      navigation={{
+        push: (route) => router.push(`/(protected)${route}` as never),
+        replace: (route) => router.replace(route as never),
+      }}
     />
   );
 }

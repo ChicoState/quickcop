@@ -25,7 +25,7 @@ beforeEach(() => {
   getSession.mockResolvedValue({
     data: { session },
   });
-  getUser.mockResolvedValue({
+  getUser.mockReset().mockResolvedValue({
     data: { user: { email: "shopper@example.com" } },
   });
   updateUser.mockClear().mockResolvedValue({ error: null });
@@ -224,4 +224,108 @@ it("sends a changed email for verification without patching the profile", async 
   await saveAccount({ email: "updated@example.com" });
   expect(updateUser).toHaveBeenCalledWith({ email: "updated@example.com" });
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("loads account data with the current Supabase access token", async () => {
+  getSession.mockResolvedValue({
+    data: { session: session },
+  });
+  getUser.mockResolvedValue({
+    data: { user: { email: "shopper@example.com", new_email: null } },
+    error: null,
+  });
+  (globalThis.fetch as jest.Mock).mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      profile: { username: "shopper", displayName: null, phone: null },
+      notificationPreferences: {
+        restock: { push: true, email: false },
+        priceChange: { push: false, email: true },
+      },
+    }),
+  });
+
+  const result = await loadAccount();
+
+  await expect(Promise.resolve(result)).resolves.toEqual({
+    ok: true,
+    data: expect.objectContaining({ username: "shopper" }),
+  });
+  expect(globalThis.fetch).toHaveBeenCalledWith(
+    "https://api.example.com/account",
+    expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: "Bearer token" }),
+    }),
+  );
+});
+
+it("reports an API connection failure without hiding it as account data", async () => {
+  getSession.mockResolvedValue({
+    data: { session: session },
+  });
+  (globalThis.fetch as jest.Mock).mockRejectedValue(new Error("offline"));
+
+  await expect(loadAccount()).resolves.toEqual({
+    ok: false,
+    failure: { kind: "network" },
+  });
+  expect(getUser).not.toHaveBeenCalled();
+});
+
+it("preserves the session when the API returns 401 but Supabase still validates it", async () => {
+  getSession.mockResolvedValue({
+    data: { session: session },
+  });
+  getUser.mockResolvedValue({
+    data: { user: { id: "user-123" } },
+    error: null,
+  });
+  (globalThis.fetch as jest.Mock).mockResolvedValue({
+    ok: false,
+    status: 401,
+  });
+
+  await expect(loadAccount()).resolves.toEqual({
+    ok: false,
+    failure: { kind: "unknown" },
+  });
+  expect(getUser).toHaveBeenCalledTimes(1);
+});
+
+it("reports unauthorized only after Supabase independently rejects the session", async () => {
+  getSession.mockResolvedValue({
+    data: { session: session },
+  });
+  getUser.mockResolvedValue({
+    data: { user: null },
+    error: Object.assign(new Error("invalid token"), { status: 401 }),
+  });
+  (globalThis.fetch as jest.Mock).mockResolvedValue({
+    ok: false,
+    status: 401,
+  });
+
+  await expect(loadAccount()).resolves.toEqual({
+    ok: false,
+    failure: { kind: "unauthorized" },
+  });
+});
+
+it("preserves the session when Supabase validation fails for a non-auth reason", async () => {
+  getSession.mockResolvedValue({
+    data: { session: session },
+  });
+  getUser.mockResolvedValue({
+    data: { user: null },
+    error: new Error("provider unavailable"),
+  });
+  (globalThis.fetch as jest.Mock).mockResolvedValue({
+    ok: false,
+    status: 401,
+  });
+
+  await expect(loadAccount()).resolves.toEqual({
+    ok: false,
+    failure: { kind: "network" },
+  });
 });

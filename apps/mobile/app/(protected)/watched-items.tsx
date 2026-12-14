@@ -11,7 +11,10 @@ export default function WatchedItemsRoute() {
   return (
     <WatchedItemsScreen
       active={active}
-      navigation={{ replace: (route) => router.replace(route as never) }}
+      navigation={{
+        push: (route) => router.push(`/(protected)${route}` as never),
+        replace: (route) => router.replace(route as never),
+      }}
       onLogout={async () => {
         await logout();
       }}

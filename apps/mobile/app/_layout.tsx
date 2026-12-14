@@ -6,11 +6,18 @@ import { ConfigurationErrorScreen } from "../features/auth/ConfigurationErrorScr
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
 import { WatchedItemsProvider } from "../features/watched-items/WatchedItemsContext";
 import { supabaseConfigError } from "../lib/supabase";
+import { loadCart } from "../features/cart/cartStore";
+import { ThemeProvider, useTheme } from "../features/settings/ThemeProvider";
 
 function RootNavigator() {
+  const { preference } = useTheme();
   const { authState, logoutState, retrySessionRestore } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  useEffect(() => {
+    void loadCart();
+  }, []);
 
   useEffect(() => {
     if (authState.status === "loading" || authState.status === "error") return;
@@ -60,6 +67,7 @@ function RootNavigator() {
           : undefined
       }
     >
+      <StatusBar style={preference === "light" ? "dark" : "light"} />
       <Stack screenOptions={{ headerShown: false }} />
     </WatchedItemsProvider>
   );
@@ -72,8 +80,9 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <StatusBar style="light" />
-      <RootNavigator />
+      <ThemeProvider>
+        <RootNavigator />
+      </ThemeProvider>
     </AuthProvider>
   );
 }
