@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-
 import {
   Pressable,
   ScrollView,
@@ -16,12 +15,16 @@ export type PriceAlert = NotificationAlert;
 type NotificationsScreenProps = {
   alerts: PriceAlert[];
   onManageDeliveryPreferences: () => void;
+  onManageQuietHours?: () => void;
+  onManageSavedAlerts?: () => void;
   onToggleAlert: (id: string, enabled: boolean) => Promise<void>;
 };
 
 export function NotificationsScreen({
   alerts,
   onManageDeliveryPreferences,
+  onManageQuietHours,
+  onManageSavedAlerts,
   onToggleAlert,
 }: NotificationsScreenProps) {
   const [priceAlerts, setPriceAlerts] = useState(alerts);
@@ -111,15 +114,17 @@ export function NotificationsScreen({
                     Your target: {alert.targetPrice}
                   </Text>
                 </View>
-                <Switch
-                  accessibilityLabel={`${alert.name} price alert`}
-                  onValueChange={(enabled) =>
-                    setAlertEnabled(alert.id, enabled)
-                  }
-                  thumbColor={alert.enabled ? "#FFFFFF" : "#B8B8B8"}
-                  trackColor={{ false: "#4A4A4A", true: "#2E8B57" }}
-                  value={alert.enabled}
-                />
+                {alert.canToggle !== false ? (
+                  <Switch
+                    accessibilityLabel={`${alert.name} price alert`}
+                    onValueChange={(enabled) =>
+                      setAlertEnabled(alert.id, enabled)
+                    }
+                    thumbColor={alert.enabled ? "#FFFFFF" : "#B8B8B8"}
+                    trackColor={{ false: "#4A4A4A", true: "#2E8B57" }}
+                    value={alert.enabled}
+                  />
+                ) : null}
               </View>
             ))
           )}
@@ -143,6 +148,32 @@ export function NotificationsScreen({
             Choose how you receive price-change and restock alerts.
           </Text>
         </Pressable>
+        {onManageSavedAlerts ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage saved alerts"
+            onPress={onManageSavedAlerts}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Saved alerts</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              View and delete your product alerts.
+            </Text>
+          </Pressable>
+        ) : null}
+        {onManageQuietHours ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage quiet hours"
+            onPress={onManageQuietHours}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Quiet hours</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              Choose quiet hours separately for each channel.
+            </Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
@@ -180,6 +211,7 @@ const styles = StyleSheet.create({
   retailer: { color: "#aaa", fontSize: 14, marginBottom: 10 },
   priceChange: { color: "#fff", fontSize: 15, lineHeight: 21, marginBottom: 4 },
   targetPrice: { color: "#79DCA0", fontSize: 14, fontWeight: "600" },
+  errorText: { color: "#FFB4AB", fontSize: 14, marginTop: 12 },
   emptyCard: {
     backgroundColor: "#161616",
     borderColor: "#2b2b2b",
@@ -194,7 +226,6 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   emptyText: { color: "#aaa", fontSize: 15, lineHeight: 21 },
-  errorText: { color: "#FFB4AB", fontSize: 14, marginTop: 12 },
   preferencesLink: {
     backgroundColor: "#161616",
     borderColor: "#2b2b2b",

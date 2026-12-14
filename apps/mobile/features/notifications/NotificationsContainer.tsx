@@ -15,8 +15,12 @@ type State =
 
 export function NotificationsContainer({
   onManageDeliveryPreferences,
+  onManageQuietHours,
+  onManageSavedAlerts,
 }: {
   onManageDeliveryPreferences: () => void;
+  onManageQuietHours?: () => void;
+  onManageSavedAlerts?: () => void;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const mountedRef = useRef(true);
@@ -77,6 +81,8 @@ export function NotificationsContainer({
     <NotificationsScreen
       alerts={state.alerts}
       onManageDeliveryPreferences={onManageDeliveryPreferences}
+      onManageQuietHours={onManageQuietHours}
+      onManageSavedAlerts={onManageSavedAlerts}
       onToggleAlert={toggleAlert}
     />
   );

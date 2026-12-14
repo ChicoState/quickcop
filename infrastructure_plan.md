@@ -1,5 +1,7 @@
 # Infrastructure Plan
 
+> **Alert backend decision:** Use the existing NestJS API and worker architecture with Supabase-managed PostgreSQL and authentication, consistent with the foundation branch.
+
 > This is the infrastructure source of truth. The repository now contains initial mobile and API implementation slices in addition to the infrastructure harness; the phase plan below distinguishes existing work from required completion work.
 
 ## Current baseline and plan corrections
@@ -76,7 +78,7 @@ The planned completion sequence is therefore:
 - **Backend required:** Yes. It runs approved partner stock-monitoring integrations, sends notifications, and enforces authorization.
 - **Cross-device persistence:** Hosted, per-account data.
 - **Interaction between accounts:** None.
-- **Primary application components:** Expo Android client, NestJS API and worker process, Supabase-managed PostgreSQL, notification provider, payment/wallet integration, and approved partner-retailer APIs.
+- **Primary application components:** Expo Android client, NestJS API and worker process, Supabase-managed PostgreSQL, Expo Push Service with Firebase Cloud Messaging for Android delivery, payment/wallet integration, and approved partner-retailer APIs.
 - **Checkout boundary:** Only participating retailers with approved checkout APIs are supported. The app must never automate arbitrary retailer sites or retain raw payment credentials.
 
 ## 3. Selected Technology Stack
@@ -239,5 +241,5 @@ These are developer-workstation prerequisites that will not be supplied by the p
 ## 12. Assumptions and Open Items
 
 - **Assumptions:** First launch is U.S.-only; only partner retailers with approved APIs are supported; Android is the sole initial client; user confirmation via a supported wallet/provider remains required for payment authorization.
-- **Decisions still requiring an external account, credential, certificate, or organizational approval:** Supabase organization/project and backup plan, partner agreements/API access, payment-provider onboarding, Google Cloud project and Workload Identity Federation setup, Cloud Run service accounts, Google Play developer account, Android signing, push-notification provider, encryption-key management, and legal/privacy review.
+- **Decisions still requiring an external account, credential, certificate, or organizational approval:** Supabase organization/project and backup plan, partner agreements/API access, payment-provider onboarding, Google Cloud project and Workload Identity Federation setup, Cloud Run service accounts, Google Play developer account, Android signing, Expo account and project, Firebase project and FCM credentials, encryption-key management, and legal/privacy review.
 - **Items to confirm before implementation begins:** Exact supported retailers and checkout contracts; provider for Android wallet/payment authorization; target Android OS range; address retention period; privacy policy, consent, deletion/export flow, incident response, and applicable U.S./California legal obligations.

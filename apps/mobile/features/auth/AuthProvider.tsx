@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { supabase } from "../../lib/supabase";
+import { Alert } from "react-native";
 import { AUTH_REQUEST_TIMEOUT_MS, signOut, withTimeout } from "./authService";
 
 export type AuthState =
@@ -24,6 +25,9 @@ type AuthContextType = {
   logout: () => Promise<{ ok: boolean }>;
   logoutState: LogoutState;
   retrySessionRestore: () => void;
+  enablePush: (
+    prompt: boolean,
+  ) => Promise<"registered" | "permission_denied" | "error">;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -31,6 +35,7 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => ({ ok: false }),
   logoutState: "idle",
   retrySessionRestore: () => undefined,
+  enablePush: async () => "error",
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -38,6 +43,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [logoutState, setLogoutState] = useState<LogoutState>("idle");
   const [retryCount, setRetryCount] = useState(0);
   const logoutPromise = useRef<Promise<{ ok: boolean }> | null>(null);
+  const authStateRef = useRef(authState);
+  authStateRef.current = authState;
+
+  const enablePush = useCallback(async (prompt: boolean) => {
+    const current = authStateRef.current;
+    if (
+      process.env.EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED !== "true" ||
+      current.status !== "authenticated" ||
+      logoutPromise.current
+    )
+      return "error";
+    try {
+      const { registerPushDevice } =
+        // Keep notification dependencies lazy so the app can handle native-module failures.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
+      if (authStateRef.current !== current || logoutPromise.current)
+        return "error";
+      return await registerPushDevice(current.session.access_token, prompt);
+    } catch {
+      return "error";
+    }
+  }, []);
 
   const retrySessionRestore = useCallback(() => {
     setRetryCount((current) => current + 1);
@@ -46,11 +74,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     if (logoutPromise.current) return logoutPromise.current;
 
-    setAuthState({ status: "unauthenticated" });
     setLogoutState("pending");
 
     const operation = (async () => {
       try {
+        const current = authStateRef.current;
+        if (
+          process.env.EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED === "true" &&
+          current.status === "authenticated"
+        ) {
+          let revoked = false;
+          try {
+            const { unregisterPushDevice } =
+              // eslint-disable-next-line @typescript-eslint/no-require-imports
+              require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
+            revoked = await unregisterPushDevice(current.session.access_token);
+          } catch {
+            revoked = false;
+          }
+          if (!revoked) {
+            setLogoutState("idle");
+            Alert.alert(
+              "Unable to sign out",
+              "Connect to the internet and try again so push notifications can be turned off on this device.",
+            );
+            return { ok: false };
+          }
+        }
+        setAuthState({ status: "unauthenticated" });
         const result = await signOut();
         setLogoutState(result.ok ? "succeeded" : "failed");
         return result;
@@ -87,7 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (_event, newSession) => {
         if (!mounted) return;
         authEventReceived = true;
-        if (newSession) setLogoutState("idle");
+        if (newSession && !logoutPromise.current) setLogoutState("idle");
         setAuthState(
           newSession
             ? { status: "authenticated", session: newSession }
@@ -133,9 +184,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [retryCount]);
 
+  useEffect(() => {
+    if (
+      authState.status !== "authenticated" ||
+      process.env.EXPO_PUBLIC_PUSH_REGISTRATION_ENABLED !== "true"
+    )
+      return;
+    void enablePush(false);
+    try {
+      const { subscribeToPushTokenChanges } =
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require("../notifications/pushRegistration") as typeof import("../notifications/pushRegistration");
+      return subscribeToPushTokenChanges(authState.session.access_token);
+    } catch {
+      return;
+    }
+  }, [
+    authState.status,
+    authState.status === "authenticated"
+      ? authState.session.access_token
+      : null,
+    enablePush,
+  ]);
+
   return (
     <AuthContext.Provider
-      value={{ authState, logout, logoutState, retrySessionRestore }}
+      value={{
+        authState,
+        logout,
+        logoutState,
+        retrySessionRestore,
+        enablePush,
+      }}
     >
       {children}
     </AuthContext.Provider>

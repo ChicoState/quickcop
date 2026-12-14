@@ -1,0 +1,14 @@
+begin;
+select plan(5);
+insert into auth.users (id,raw_user_meta_data) values ('19000000-0000-0000-0000-000000000001','{"username":"page_owner"}');
+insert into public.alert_stores (id,name) select ('29000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid, 'Page store ' || i from generate_series(1,101) i;
+insert into public.alert_store_blacklist(user_id,store_id) select '19000000-0000-0000-0000-000000000001', id from public.alert_stores where name like 'Page store %';
+select ok(not has_function_privilege('authenticated','public.list_alert_stores_page(uuid,uuid)','execute'),'catalog pages cannot be read by clients');
+set local role service_role;
+select is((select count(*) from public.list_alert_stores_page('19000000-0000-0000-0000-000000000001',null)),101::bigint,'first page fetches one extra row for continuation');
+select is((select count(*) from public.list_alert_stores_page('19000000-0000-0000-0000-000000000001','29000000-0000-0000-0000-000000000100')),1::bigint,'cursor returns remaining store');
+select is((select id from public.list_alert_stores_page('19000000-0000-0000-0000-000000000001','29000000-0000-0000-0000-000000000100')),'29000000-0000-0000-0000-000000000101'::uuid,'cursor excludes prior stores');
+select is((select count(*) from public.list_alert_stores_page('19000000-0000-0000-0000-000000000002',null)),0::bigint,'other users do not see private exclusions');
+reset role;
+select * from finish();
+rollback;

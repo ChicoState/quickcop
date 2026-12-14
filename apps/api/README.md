@@ -57,6 +57,24 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Product observation worker
+
+The worker is separate from the API and starts only when explicitly invoked. After building, configure `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for a test project or local Supabase instance, then run:
+
+```bash
+OBSERVATION_WORKER_ENABLED=true npm run start:observations
+```
+
+`OBSERVATION_INTERVAL_SECONDS` defaults to 300 and must be an integer from 60 through 86400. Each cycle reads configured `alert_store_offers` in pages and records an observation per offer. The database migration must already exist, and offers must be configured with an exact source variant. A failed fetch is recorded as unknown; ambiguous numeric prices are not recorded until their source units are confirmed.
+
+Each cycle also processes up to 100 queued observations each for price and restock alerts, creating internal events and channel-level delivery records; it does not send notifications. Each offer requires a separately configured HTTPS source URL and exact variant. Numeric prices are deliberately not interpreted until their units are verified. Run only one worker instance: the current in-process overlap guard does not coordinate observation polling across instances. This process has not been adapted to Cloud Run's service lifecycle or deployed. Avoid using the production project until source approval and allowlisting, the migrations, offer setup, concurrent stock-snapshot behavior, multi-instance coordination, delivery, and deployment have been reviewed and tested.
+
+Price and restock alert creation are disabled by default while delivery is unfinished. `PRODUCT_ALERTS_ENABLED=true` is intended only for controlled local tests until those components are complete; creating an alert does not currently send a notification. The baseline and stock snapshot use a provisional 15-minute observation freshness limit. Restock creation returns HTTP 409 when a fresh eligible store is already in stock and `confirmInStock` is false; after the user confirms, submit the request with `confirmInStock` true. An omitted `storeIds` means all eligible stores.
+
+Authenticated clients can call `GET /product-alerts/:productId/stores` to list up to 100 configured stores for a product, excluding the signed-in user's blacklist. The existing product responses include a `catalogId` for this lookup while retaining their existing `id`. Mobile alert creation is connected behind a disabled-by-default flag.
+
+`GET` and `PUT /product-alerts/preferences/quiet-hours` read and replace per-channel quiet-hour settings for the authenticated user. Times are minutes since midnight in the supplied IANA time zone; each channel must provide either both distinct endpoints or two null values. These settings are stored but are not yet applied to delivery.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
@@ -96,3 +114,41 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+The delivery queue adapter and dispatch core are internal building blocks, not a running notification worker. Expired delivery leases are marked failed with `ambiguous_lease_expired` instead of automatically retried: the provider may have accepted the request before the lease expired. This conservative policy can leave a notification unsent and requires operator investigation. Explicitly classified transient failures can be requeued; provider integration must add send-time eligibility and consent checks, destination verification, price-send serialization, and an appropriate recovery process before dispatch is enabled.
+
+A new price event expires older queued deliveries for the same alert and selected channel, including pending retries. If an older in-flight attempt later requests a retry or deferral, it is expired when a newer channel delivery exists. Accepted and ambiguous in-flight outcomes are preserved. This queue behavior does not serialize provider requests: price-send serialization and provider idempotency remain required before dispatch is enabled.
+
+`PATCH /product-alerts/:id/enabled` accepts `{ "enabled": true | false }` for the signed-in owner. Pausing expires queued deliveries. Resuming ignores observations received during the pause and refreshes restock state from fresh, unambiguous offers. Already in-flight provider requests cannot be recalled; the delivery worker remains disabled.
+
+`POST /product-alerts/:id/baseline-reset` resets an owned price alert to its current lowest fresh eligible in-stock price, or to waiting for a baseline when none exists. It expires queued deliveries and starts a new evaluation boundary; already in-flight provider requests cannot be recalled.
+
+`PUT /product-alerts/:id/price-settings` updates an owned price alert's integer threshold and selected channels. The baseline is retained. Changed settings expire queued deliveries and restart evaluation on the next observation; already in-flight requests cannot be recalled.
+
+`PUT /product-alerts/:id/restock-settings` replaces an owned restock alert's selected channels and store scope (`storeIds` omitted means all eligible stores). Editing expires queued deliveries and captures a fresh stock snapshot; stores already in stock must go out of stock and back in stock before creating a new restock event.
+
+`GET /product-alerts/stores` returns up to 100 stores with the signed-in user's exclusion status, including existing exclusions for stores without an active offer. Use `PUT /product-alerts/stores/:storeId/excluded` with `{ "excluded": true | false }` to update an exclusion. The transaction recalculates affected price alerts, refreshes restock snapshots, and expires queued deliveries affected by the change.
+
+`GET /product-alerts/stores/page` returns `{ items, nextCursor }`, with up to 100 stores ordered by ID. Pass the returned cursor as `?after=<uuid>` to fetch the next page. The legacy `GET /product-alerts/stores` remains bounded to 100 stores.
+
+To run the local exclusion concurrency test, start the local Supabase stack and run from the repository root:
+
+```sh
+QUICKCOP_SUPABASE_TEST_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres npm run test:integration -- --runInBand alert-exclusion-concurrency.test.ts
+```
+
+The test only runs when the supplied database URL has a loopback host; use the local test stack, not shared data.
+
+`GET /product-alerts/page` returns up to 100 owned alerts and a `nextCursor`. Pass it as `?after=<uuid>` to fetch the next page. Results use stable ID ordering; the legacy `GET /product-alerts` remains bounded to 100 alerts.
+
+Internal Expo Push send and receipt lookup transports distinguish Expo ticket acceptance, platform acceptance, pending receipts, and unregistered devices; platform acceptance does not confirm delivery to the user. Both transports support an optional server-side Expo access token and are connected to separately gated workers. End-to-end verification is still required before enabling push delivery for real users.
+
+Authenticated `PUT /product-alerts/push-devices/:deviceId` registers an Expo token for the caller and device UUID, and `DELETE` removes that caller's device. Tokens are server-only and a token already associated with another account produces a conflict; there is no automatic account reassignment. When the mobile push registration flag is enabled, the client registers and refreshes tokens and revokes the device on sign-out. Registration alone does not enable delivery.
+
+The local database supports a lease-fenced, one-time fanout from a push event to its owner's enabled devices. Each child records the device registration version, which is checked before sending. Receipt outcomes are persisted separately, and an unregistered receipt disables a device only if its registration version still matches.
+
+Push parents are claimed with a per-alert serialization guard. A server-only payload lookup requires active parent and device leases, the current enabled device version, enabled push preferences, and current eligible product state. The sender evaluates quiet hours immediately before sending. Do not enable the sender for real users before end-to-end delivery is verified.
+
+For isolated testing only, build the API and set `PUSH_DELIVERY_WORKER_ENABLED=true` before running `npm run start:push-delivery`. `PUSH_DELIVERY_INTERVAL_SECONDS` optionally sets a 1–60 second polling interval. The sender can make real Expo requests when enabled; use disposable local data and a fake provider in automated tests. Ambiguous provider outcomes are held rather than retried automatically.
+
+For controlled testing, build the API and run `PUSH_RECEIPT_WORKER_ENABLED=true npm run start:push-receipts` with the server-side Supabase configuration. `PUSH_RECEIPT_INTERVAL_SECONDS` optionally sets a 30–3600 second polling interval; `EXPO_ACCESS_TOKEN` is optional and belongs only in server-side secret storage. The worker polls accepted tickets after 15 minutes, defers pending or failed lookups, and records missing receipts as unavailable after 24 hours. It never sends notifications; the delivery worker must be enabled separately.
