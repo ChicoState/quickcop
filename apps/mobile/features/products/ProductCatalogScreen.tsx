@@ -1,6 +1,13 @@
 import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -19,6 +26,7 @@ export type ProductCatalogNavigationProps = {
   active?: boolean;
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
+  onCreateAlert?: (productId: string, productName: string) => void;
 };
 
 type ProductCatalogScreenProps = ProductCatalogNavigationProps & {
@@ -30,6 +38,7 @@ export function ProductCatalogScreen({
   active,
   navigation,
   onLogout,
+  onCreateAlert,
 }: ProductCatalogScreenProps) {
   const styles = createStyles(useTheme().theme);
   const [search, setSearch] = useState("");
@@ -87,6 +96,18 @@ export function ProductCatalogScreen({
             filteredProducts.map((product) => (
               <View key={product.id}>
                 <CatalogProductCard product={product} />
+                {onCreateAlert && product.catalogId ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Create alert for ${product.name}`}
+                    onPress={() =>
+                      onCreateAlert(product.catalogId!, product.name)
+                    }
+                    style={styles.alertButton}
+                  >
+                    <Text style={styles.alertButtonText}>Create alert</Text>
+                  </Pressable>
+                ) : null}
                 <ProductWatchSwitch
                   product={product}
                   disabled={pending.includes(product.id)}
@@ -103,6 +124,12 @@ export function ProductCatalogScreen({
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
+    alertButton: {
+      alignSelf: "flex-start",
+      paddingVertical: 12,
+      paddingHorizontal: 4,
+    },
+    alertButtonText: { color: "#79DCA0", fontSize: 15, fontWeight: "600" },
     error: { color: "#ffb4ab" },
     screen: { flex: 1, backgroundColor: theme.background },
     content: { padding: 20, paddingBottom: 32 },

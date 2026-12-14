@@ -13,7 +13,11 @@ type AppDatabase = {
       }
     >;
     Views: Record<string, never>;
-    Functions: {
+    // Alert adapters validate their RPC results before using them.
+    Functions: Record<
+      string,
+      { Args: Record<string, unknown>; Returns: unknown }
+    > & {
       claim_watched_product_checks: {
         Args: never;
         Returns: {

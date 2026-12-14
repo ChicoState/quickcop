@@ -18,10 +18,14 @@ export function NotificationsContainer({
   onManageDeliveryPreferences,
   navigation,
   onLogout,
+  onManageQuietHours,
+  onManageSavedAlerts,
 }: {
   onManageDeliveryPreferences: () => void;
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
+  onManageQuietHours?: () => void;
+  onManageSavedAlerts?: () => void;
 }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const mountedRef = useRef(true);
@@ -82,6 +86,8 @@ export function NotificationsContainer({
     <NotificationsScreen
       alerts={state.alerts}
       onManageDeliveryPreferences={onManageDeliveryPreferences}
+      onManageQuietHours={onManageQuietHours}
+      onManageSavedAlerts={onManageSavedAlerts}
       onToggleAlert={toggleAlert}
       navigation={navigation}
       onLogout={onLogout}

@@ -11,6 +11,7 @@ type ProductCardProps = {
   price: string;
   targetPrice?: string;
   available?: boolean | null;
+  stockStatus?: "in_stock" | "out_of_stock" | "unknown";
   imageUrl?: string | null;
   localImage?: ImageSourcePropType;
   onAddToCart?: () => void;
@@ -23,6 +24,7 @@ export function ProductCard({
   price,
   targetPrice,
   available,
+  stockStatus,
   imageUrl,
   localImage,
   onAddToCart,
@@ -74,7 +76,7 @@ export function ProductCard({
           <View
             style={[
               styles.stockBadge,
-              available === null
+              stockStatus === "unknown" || available === null
                 ? styles.unknownStockBadge
                 : available
                   ? styles.inStockBadge
@@ -82,8 +84,8 @@ export function ProductCard({
             ]}
           >
             <Text style={styles.stockBadgeText}>
-              {available === null
-                ? "Stock Unknown"
+              {stockStatus === "unknown" || available === null
+                ? "Stock unknown"
                 : available
                   ? "In Stock"
                   : "Out of Stock"}

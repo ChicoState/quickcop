@@ -1,6 +1,5 @@
 import { useTheme, type Theme } from "../settings/ThemeProvider";
 import { useEffect, useState } from "react";
-
 import {
   Pressable,
   ScrollView,
@@ -21,6 +20,8 @@ export type PriceAlert = NotificationAlert;
 type NotificationsScreenProps = {
   alerts: PriceAlert[];
   onManageDeliveryPreferences: () => void;
+  onManageQuietHours?: () => void;
+  onManageSavedAlerts?: () => void;
   onToggleAlert: (id: string, enabled: boolean) => Promise<void>;
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
@@ -29,6 +30,8 @@ type NotificationsScreenProps = {
 export function NotificationsScreen({
   alerts,
   onManageDeliveryPreferences,
+  onManageQuietHours,
+  onManageSavedAlerts,
   onToggleAlert,
   navigation,
   onLogout,
@@ -122,15 +125,17 @@ export function NotificationsScreen({
                     Your target: {alert.targetPrice}
                   </Text>
                 </View>
-                <Switch
-                  accessibilityLabel={`${alert.name} price alert`}
-                  onValueChange={(enabled) =>
-                    setAlertEnabled(alert.id, enabled)
-                  }
-                  thumbColor={alert.enabled ? "#FFFFFF" : "#B8B8B8"}
-                  trackColor={{ false: "#4A4A4A", true: "#2E8B57" }}
-                  value={alert.enabled}
-                />
+                {alert.canToggle !== false ? (
+                  <Switch
+                    accessibilityLabel={`${alert.name} price alert`}
+                    onValueChange={(enabled) =>
+                      setAlertEnabled(alert.id, enabled)
+                    }
+                    thumbColor={alert.enabled ? "#FFFFFF" : "#B8B8B8"}
+                    trackColor={{ false: "#4A4A4A", true: "#2E8B57" }}
+                    value={alert.enabled}
+                  />
+                ) : null}
               </View>
             ))
           )}
@@ -154,6 +159,32 @@ export function NotificationsScreen({
             Choose how you receive price-change and restock alerts.
           </Text>
         </Pressable>
+        {onManageSavedAlerts ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage saved alerts"
+            onPress={onManageSavedAlerts}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Saved alerts</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              View and delete your product alerts.
+            </Text>
+          </Pressable>
+        ) : null}
+        {onManageQuietHours ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Manage quiet hours"
+            onPress={onManageQuietHours}
+            style={styles.preferencesLink}
+          >
+            <Text style={styles.preferencesLinkText}>Quiet hours</Text>
+            <Text style={styles.preferencesLinkDescription}>
+              Choose quiet hours separately for each channel.
+            </Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

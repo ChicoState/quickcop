@@ -8,6 +8,7 @@ import { SupabaseService } from '../supabase/supabase.service';
 import type { ShopifyProductResponse } from './shopify-product.types';
 
 type ProductRow = {
+  id: string;
   slug: string;
   name: string;
   store: string;
@@ -25,6 +26,7 @@ type StockRow = {
 type StockClaim = ProductRow & { claim_id: string };
 
 type TrackedProduct = {
+  catalogId: string;
   id: string;
   name: string;
   store: string;
@@ -32,11 +34,13 @@ type TrackedProduct = {
 };
 
 export type ProductStockDto = {
+  catalogId: string;
   id: string;
   name: string;
   store: string;
   price: string;
   available: boolean | null;
+  stockStatus: 'in_stock' | 'out_of_stock' | 'unknown';
   imageUrl: string | null;
   checkedAt: string | null;
   watched?: boolean;
@@ -107,11 +111,18 @@ export class ProductsService {
             return { ...(await this.fetchStock(product)), watched };
 
           return {
+            catalogId: product.catalogId,
             id: product.id,
             name: product.name,
             store: product.store,
             price: snapshot?.price ?? '',
             available: recent ? (snapshot?.available ?? null) : null,
+            stockStatus:
+              !recent || snapshot?.available == null
+                ? 'unknown'
+                : snapshot.available
+                  ? 'in_stock'
+                  : 'out_of_stock',
             imageUrl: snapshot?.image_url ?? null,
             checkedAt: snapshot?.checked_at ?? null,
             watched,
@@ -173,7 +184,7 @@ export class ProductsService {
   private async listTrackedProducts(): Promise<TrackedProduct[]> {
     const { data, error } = await this.db
       .from('products')
-      .select('slug, name, store, shopify_url')
+      .select('id, slug, name, store, shopify_url')
       .order('created_at', { ascending: true });
 
     if (error) throw new InternalServerErrorException();
@@ -183,6 +194,7 @@ export class ProductsService {
 
   private toTrackedProduct(row: ProductRow): TrackedProduct {
     return {
+      catalogId: row.id,
       id: row.slug,
       name: row.name,
       store: row.store,
@@ -206,22 +218,31 @@ export class ProductsService {
         throw new Error('Invalid availability');
 
       return {
+        catalogId: product.catalogId,
         id: product.id,
         name: product.name,
         store: product.store,
         price: formatPrice(variant?.price ?? data.price),
-        available,
+        available: available === true,
+        stockStatus:
+          typeof available !== 'boolean'
+            ? 'unknown'
+            : available
+              ? 'in_stock'
+              : 'out_of_stock',
         imageUrl: normalizeImageUrl(data.featured_image),
         checkedAt: new Date().toISOString(),
       };
     } catch {
       this.logger.warn(`Stock check failed for ${product.id}`);
       return {
+        catalogId: product.catalogId,
         id: product.id,
         name: product.name,
         store: product.store,
         price: '',
         available: null,
+        stockStatus: 'unknown',
         imageUrl: null,
         checkedAt: new Date().toISOString(),
       };

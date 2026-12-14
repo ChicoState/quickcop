@@ -14,6 +14,7 @@ export function CatalogProductCard({
   return (
     <ProductCard
       available={product.available}
+      stockStatus={product.stockStatus}
       imageUrl={product.imageUrl}
       layout={layout}
       localImage={

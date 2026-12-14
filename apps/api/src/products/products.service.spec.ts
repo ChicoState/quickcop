@@ -1,6 +1,87 @@
 import { ProductsService } from './products.service';
 
 describe('ProductsService', () => {
+  it('keeps catalog IDs and stock state when returning a watched snapshot', async () => {
+    const product = {
+      id: 'catalog-id',
+      slug: 'poster',
+      name: 'Poster',
+      store: 'Shop',
+      shopify_url: 'https://example.com/product.js',
+    };
+    const from = jest.fn((table: string) => {
+      if (table === 'products')
+        return {
+          select: () => ({
+            order: async () => ({ data: [product], error: null }),
+          }),
+        };
+      if (table === 'product_watches')
+        return {
+          select: () => ({
+            eq: async () => ({
+              data: [{ product_slug: 'poster' }],
+              error: null,
+            }),
+          }),
+        };
+      return {
+        select: async () => ({
+          data: [
+            {
+              product_slug: 'poster',
+              available: true,
+              price: '$10.00',
+              image_url: null,
+              checked_at: new Date().toISOString(),
+            },
+          ],
+          error: null,
+        }),
+      };
+    });
+    const service = new ProductsService({ admin: { from } } as never);
+    await expect(service.listForUser('user', true)).resolves.toEqual([
+      expect.objectContaining({
+        catalogId: 'catalog-id',
+        available: true,
+        stockStatus: 'in_stock',
+        watched: true,
+      }),
+    ]);
+  });
+
+  it('preserves the catalog ID and reports unknown stock when a retailer fails', async () => {
+    const from = jest.fn().mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        order: jest.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'catalog-id',
+              slug: 'poster',
+              name: 'Poster',
+              store: 'Shop',
+              shopify_url: 'https://example.com/product.js',
+            },
+          ],
+          error: null,
+        }),
+      }),
+    });
+    const service = new ProductsService({ admin: { from } } as never);
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new Error('unavailable'));
+    try {
+      await expect(service.getStock('poster')).resolves.toMatchObject({
+        catalogId: 'catalog-id',
+        available: null,
+        stockStatus: 'unknown',
+      });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
   it.each([
     {
       title: 'converts the sold-out Pokémon poster price from cents',
@@ -65,6 +146,7 @@ describe('ProductsService', () => {
           data: [
             {
               slug: 'poster',
+              id: 'catalog-id',
               name: 'Poster',
               store: 'Shop of Magic',
               shopify_url: 'https://example.com/product.js',

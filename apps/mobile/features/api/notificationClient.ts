@@ -4,6 +4,7 @@ import { withTimeout } from "../auth/authService";
 
 export type NotificationAlert = {
   id: string;
+  canToggle?: boolean;
   kind: "price_change" | "restock";
   name: string;
   retailer: string;

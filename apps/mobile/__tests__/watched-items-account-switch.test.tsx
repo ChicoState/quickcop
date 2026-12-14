@@ -13,6 +13,11 @@ jest.mock("../features/auth/AuthProvider", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: jest.fn(),
 }));
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  useLastNotificationResponse: () => null,
+  clearLastNotificationResponse: jest.fn(),
+}));
 jest.mock("expo-router", () => ({
   Stack: () => <MockWatchedItemsProbe />,
   useRouter: () => ({ replace: jest.fn() }),
