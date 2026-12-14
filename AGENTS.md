@@ -6,8 +6,9 @@ This repository contains infrastructure plus initial mobile/API slices. Read `in
 
 ## Repository map
 
-- Front end/mobile: `apps/mobile` — Expo/React Native foundation and account/auth slices.
+- Front end/mobile: `apps/mobile` — not created yet.
 - API/backend: `apps/api` — NestJS/Supabase account boundary and tests; broader application behavior remains incomplete.
+- API/backend: `apps/webScraper-api` — NestJS product-preview API.
 - Infrastructure: `compose.yaml`, `docker/`, `.env.example`.
 - Tooling/tests: `package.json`, TypeScript/ESLint/Jest/Stryker configs, `scripts/`, `tests/`.
 - CI: `.github/workflows/pr-checks.yml` and `.github/workflows/release.yml`.
@@ -18,7 +19,7 @@ This repository contains infrastructure plus initial mobile/API slices. Read `in
 
 - Infrastructure work must not add product screens, API routes, domain models, auth, checkout logic, or production data.
 - Do not commit secrets, `.env` files, certificates, reports, generated artifacts, or local database data.
-- The API Dockerfile remains infrastructure-owned and must not be made buildable with a fake entrypoint; application-owned API packaging must be coordinated with the existing `apps/api` boundary.
+- The API Dockerfile is intentionally unbuildable until application-owned `apps/api` exists; do not add a fake entrypoint merely to make it build.
 - Only approved partner APIs may later support checkout. Never collect or store card numbers/CVV.
 
 ## Skills and workflow

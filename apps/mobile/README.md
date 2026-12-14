@@ -20,6 +20,7 @@ Set these values in a local, uncommitted `apps/mobile/.env` file:
 EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 EXPO_PUBLIC_API_URL=https://your-api.example.com
+EXPO_PUBLIC_WEB_SCRAPER_URL=http://localhost:3001
 ```
 
 For local Supabase development, use the local project URL appropriate to the emulator (`http://10.0.2.2:54321` for Android). For the local API, use `http://10.0.2.2:3000` from Android. EAS builds should receive the public Supabase values and HTTPS API URL through EAS environment variables. The app fails closed when required configuration is missing or invalid.
@@ -27,6 +28,10 @@ For local Supabase development, use the local project URL appropriate to the emu
 Home and the product lists need the API running. From `apps/api`, run `npm run start:dev` in a separate terminal and keep it running while using the emulator. The API and mobile app must point to the same Supabase project, with the product migrations applied there. Restart Expo after changing the mobile environment variables.
 
 Watched Items and the catalog save watch switches to the signed-in account. Apply the watched-products migration and run `npm run start:stock-worker` from `apps/api` in a second API terminal. The worker aims to check each watched product every 10 seconds and records confirmed restocks in Notifications. Open Watched Items to see the latest recorded stock. Device push delivery requires notification-provider setup.
+
+Run `npm run webscraper:start` from the repository root to add products by URL. The scraper and the main API must use the same Supabase project, with the watched-items migration applied. Use an HTTPS scraper URL for release builds. The Android Studio emulator maps a local HTTP scraper URL to `10.0.2.2` in development.
+
+The **Product Links** section lets users preview a URL, save a target price and alert preference, and remove saved links. Its price is captured when the link is saved. The stock worker checks catalog watches. Home shows both catalog watches and saved links.
 
 The login screen is the initial public route. Protected routes require a restored Supabase session; **Log out** clears the device session immediately and reports if remote revocation could not be completed.
 

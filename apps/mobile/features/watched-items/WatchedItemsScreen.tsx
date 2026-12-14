@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import type { ProductPreview } from "../api/productPreviewClient";
 import type { Product } from "../api/productsClient";
 import {
   AuthenticatedHeader,
@@ -11,14 +12,18 @@ import { ProductCatalogStatus } from "../products/ProductCatalogStatus";
 import { ProductWatchSwitch } from "../products/ProductWatchSwitch";
 import { useProductCatalog } from "../products/useProductCatalog";
 
+import { WatchedProductLinks } from "./WatchedProductLinks";
+
 type WatchedItemsScreenProps = {
   active?: boolean;
+  previewProduct?: (url: string) => Promise<ProductPreview>;
   navigation?: AuthenticatedNavigation;
   onLogout?: () => void | Promise<void>;
 };
 
 export function WatchedItemsScreen({
   active,
+  previewProduct,
   navigation,
   onLogout,
 }: WatchedItemsScreenProps) {
@@ -58,23 +63,24 @@ export function WatchedItemsScreen({
         {products.length === 0 ? (
           <ProductCatalogStatus result={result} onRetry={retry} />
         ) : (
-          <>
-            <View testID="watched-products" style={styles.list}>
-              {watched.length === 0 ? (
-                <Text style={styles.message}>No watched items yet</Text>
-              ) : (
-                watched.map(renderProduct)
-              )}
-            </View>
-            {unwatched.length > 0 && (
-              <View style={styles.list}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  Available to watch
-                </Text>
-                {unwatched.map(renderProduct)}
-              </View>
+          <View testID="watched-products" style={styles.list}>
+            {watched.length === 0 ? (
+              <Text style={styles.message}>
+                No watched catalog products yet
+              </Text>
+            ) : (
+              watched.map(renderProduct)
             )}
-          </>
+          </View>
+        )}
+        <WatchedProductLinks previewProduct={previewProduct} />
+        {unwatched.length > 0 && (
+          <View style={styles.list}>
+            <Text accessibilityRole="header" style={styles.heading}>
+              Available to watch
+            </Text>
+            {unwatched.map(renderProduct)}
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
